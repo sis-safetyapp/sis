@@ -291,8 +291,9 @@
     <form method="dialog" class="wl-x"><button aria-label="Close">&times;</button></form>
     <form id="wl-form" class="wl-f" novalidate>
       <h2 id="wl-t">Get early access</h2>
-      <p>Leave your email and we will write to you when your spot opens. No spam, ever.</p>
+      <p>Leave your email and we'll write to you when your spot opens.</p>
       <input id="wl-email" type="email" required placeholder="you@example.com" autocomplete="email" aria-label="Email address">
+      <label class="wl-consent"><input id="wl-consent" type="checkbox" required><span>I agree to get emails from sis. about early access and updates. I can unsubscribe anytime. <a href="./privacy/">Privacy policy</a></span></label>
       <button class="btn btn-primary" type="submit">Join the waitlist</button>
       <p class="wl-msg" id="wl-msg" role="status" aria-live="polite"></p>
     </form>
@@ -304,7 +305,7 @@
     var ph=document.querySelectorAll('.mock-phone');
     if('IntersectionObserver' in window){var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add('go');io.unobserve(e.target);}});},{threshold:0.6});ph.forEach(function(p){io.observe(p);});}else{ph.forEach(function(p){p.classList.add('go');});}
     var d=document.getElementById('wl'); if(!d||!d.showModal) return;
-    var f=document.getElementById('wl-form'), e=document.getElementById('wl-email'), m=document.getElementById('wl-msg');
+    var f=document.getElementById('wl-form'), e=document.getElementById('wl-email'), m=document.getElementById('wl-msg'), k=document.getElementById('wl-consent');
     document.addEventListener('click',function(ev){
       var a=ev.target.closest&&ev.target.closest('a[href^="mailto:yoursis.app"]');
       if(a){ev.preventDefault();m.textContent='';d.showModal();e.focus();return;}
@@ -314,9 +315,10 @@
       ev.preventDefault();
       var v=e.value.trim();
       if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)){m.textContent='Please enter a valid email.';return;}
+      if(!k.checked){m.textContent='Please tick the box so we can email you.';return;}
       var b=f.querySelector('button[type=submit]'); b.disabled=true; m.textContent='';
       fetch(URL_+'/rest/v1/waitlist',{method:'POST',headers:{'Content-Type':'application/json',apikey:KEY,Prefer:'return=minimal'},body:JSON.stringify({email:v,source:'landing'})})
-        .then(function(r){ if(r.ok||r.status===409){ e.value=''; m.textContent='Thank you! We will write to you soon.'; } else { m.textContent='Something went wrong. Please try again.'; } })
+        .then(function(r){ if(r.ok||r.status===409){ e.value=''; k.checked=false; m.textContent='Thank you! We will write to you soon.'; } else { m.textContent='Something went wrong. Please try again.'; } })
         .catch(function(){ m.textContent='No connection. Please try again.'; })
         .then(function(){ b.disabled=false; });
     });
