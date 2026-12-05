@@ -51,7 +51,7 @@ let sb = null;
 const S = {
   user: null, name: '', phone: '', mode: 'day', auto: true, tab: 'home',
   groups: [], gid: null, group: null, members: [],
-  places: [], placeFilter: 'All', q: '', events: [], threads: [], seg: 'events', admin: false, adminChecked: false,
+  places: [], placeFilter: 'All', q: '', events: [], threads: [], seg: '', admin: false, adminChecked: false,
   watchId: null, lastSent: null, alerted: new Set(), wake: null, addMode: false, review: null
 };
 const GOOD_TAGS = ['Staff responsive', 'Well-lit street', 'Taxi or transport nearby', 'Angel Shot available', 'Women-friendly crowd', 'Security at door'];
@@ -1057,7 +1057,7 @@ function pastEventsHTML() {
   });
 })();
 function sisterhoodScreen() {
-  const seg = ['threads', 'chats'].includes(S.seg) ? S.seg : 'events', pins = S.pins || new Set();
+  const seg = ['events', 'threads', 'chats'].includes(S.seg) ? S.seg : (LIVE ? 'chats' : 'events'), pins = S.pins || new Set();
   let body;
   if (seg === 'threads') {
     const ths = [...S.threads].sort((x, y) => (pins.has(y.id) ? 1 : 0) - (pins.has(x.id) ? 1 : 0));
@@ -1090,7 +1090,7 @@ function sisterhoodScreen() {
   const act = seg === 'threads' ? ['new-thread', 'Topic'] : seg === 'events' ? ['new-event:meetup', 'Event'] : null;
   return `<section class="screen">
     <div><h1>Community</h1><p class="muted" style="margin-top:4px">Talk, ask, share. Meet up only if you want to.</p></div>
-    <div class="seg">${[['events', 'Events'], ['threads', 'Topics'], ['chats', 'Chats']].map(([k, l]) => `<button class="${seg === k ? 'on' : ''}" data-act="seg:${k}">${l}</button>`).join('')}</div>
+    <div class="seg">${[['chats', 'Chats'], ['threads', 'Topics'], ['events', 'Events']].map(([k, l]) => `<button class="${seg === k ? 'on' : ''}" data-act="seg:${k}">${l}</button>`).join('')}</div>
     <div class="stack">${body}</div>${act ? `<button class="fab" data-act="${act[0]}" aria-label="${act[1]}">${ic('plus')}</button>` : ''}</section>`;
 }
 
