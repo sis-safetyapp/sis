@@ -979,13 +979,14 @@ function chatRowHTML(r) {
     <div class="cmain card ev" data-act="${r.act}" role="button" tabindex="0">${r.av}<div class="grow stack"><div class="row between"><h3>${esc(r.name)}</h3><span class="small muted">${r.pinned ? PINSVG + ' ' : ''}${r.when}</span></div><div class="row between"><p class="small muted cprev">${esc(r.preview)}</p>${r.unread ? '<span class="dot"></span>' : ''}</div></div>${tester ? '' : '<button class="more" data-act="chat-more" aria-label="Chat options">&middot;&middot;&middot;</button>'}</div></div>`;
 }
 (function () {
-  let row = null, x0 = 0, y0 = 0, dx = 0, lock = '';
+  let row = null, x0 = 0, y0 = 0, dx = 0, lock = '', tapAct = '', t0 = 0;
   const W = () => { const a = row && row.parentNode.querySelector('.cacts'); return a ? a.offsetWidth : 0; };
   document.addEventListener('touchstart', (e) => {
     const m = e.target.closest && e.target.closest('.cmain');
     document.querySelectorAll('.crow.open').forEach((r) => { if (!m || r !== m.parentNode) r.classList.remove('open'); });
     if (!m) { row = null; return; }
     row = m; const t = e.touches[0]; x0 = t.clientX; y0 = t.clientY; dx = 0; lock = ''; row.classList.add('drag');
+    tapAct = (!e.target.closest('.more') && !m.parentNode.classList.contains('open')) ? (m.dataset.act || '') : ''; t0 = Date.now();
   }, { passive: true });
   document.addEventListener('touchmove', (e) => {
     if (!row) return; const t = e.touches[0], ddx = t.clientX - x0, ddy = t.clientY - y0;
@@ -994,11 +995,15 @@ function chatRowHTML(r) {
     const base = row.parentNode.classList.contains('open') ? -W() : 0;
     row.style.transform = `translateX(${Math.max(-W(), Math.min(0, base + dx))}px)`;
   }, { passive: true });
-  document.addEventListener('touchend', () => {
+  document.addEventListener('touchend', (e) => {
     if (!row) return; row.classList.remove('drag');
     if (lock === 'x') { const base = row.parentNode.classList.contains('open') ? -W() : 0; row.parentNode.classList.toggle('open', base + dx < -W() / 2); window.__swiped = Date.now(); }
-    row.style.transform = ''; row = null;
+    const act = (lock === '' && tapAct && Date.now() - t0 < 600) ? tapAct : '';
+    row.style.transform = ''; row = null; tapAct = '';
+    /* a plain tap opens right away, so a list refresh between touch and release can't swallow it */
+    if (act) { if (e.cancelable) e.preventDefault(); window.__swiped = Date.now(); const b = document.createElement('button'); b.dataset.act = act; b.hidden = true; document.body.appendChild(b); b.click(); b.remove(); }
   });
+  document.addEventListener('touchcancel', () => { if (row) { row.classList.remove('drag'); row.style.transform = ''; row = null; tapAct = ''; } });
   document.addEventListener('click', (e) => {
     if (window.__swiped && Date.now() - window.__swiped < 400 && e.target.closest('.cmain')) { e.stopPropagation(); e.preventDefault(); }
   }, true);
@@ -1178,6 +1183,7 @@ function render() {
   if (!S.pushTried) { S.pushTried = true; pushEnable(); }
   if (S.mode === 'night' && shareRule('night') && S.gid && S.watchId == null && !S.nightShared) { S.nightShared = true; startSharing(true); }
   const m = $('#main');
+  document.body.classList.toggle('homefull', S.tab === 'home');
   m.innerHTML = S.tab === 'home' ? (homeScreen()) : S.tab === 'places' ? placesScreen() : S.tab === 'sisterhood' ? sisterhoodScreen() : meScreen();
   renderTabs();
   if (S.tab === 'home' && $('#groupMap')) { mountMap('group', $('#groupMap')); updateGroupMap(); }

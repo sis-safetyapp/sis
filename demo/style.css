@@ -392,3 +392,15 @@ body.night .hzwalk{color:#1B1535}
 /* chat rows: swipe buttons stay hidden until you swipe */
 .cacts{opacity:0;transition:opacity .15s}
 .crow.open .cacts,.crow:has(.cmain.drag) .cacts{opacity:1}
+
+/* home: the map fills the whole screen above the tab bar; logo, buttons and alerts float over it */
+body.homefull main{position:relative;padding:0;overflow:hidden}
+body.homefull .screen.homemap{height:100%;gap:0;animation:none}
+body.homefull .hzcard{position:absolute;inset:0;border-radius:0;border:0;box-shadow:none}
+body.homefull .hzmap{height:100%}
+body.homefull .map.big{height:100%;min-height:0;max-height:none}
+body.homefull .top{position:absolute;z-index:700;top:calc(8px + env(safe-area-inset-top,0px));left:10px;right:auto;padding:6px 14px;border-radius:999px;background:color-mix(in srgb,var(--surface) 78%,transparent);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:0 4px 14px rgba(0,0,0,.18)}
+body.homefull .hzbar,body.homefull .hzloc,body.homefull #banners{top:calc(64px + env(safe-area-inset-top,0px))}
+body.homefull #myCard{position:absolute;z-index:650;left:10px;right:10px;bottom:82px}
+body.homefull .homemap>.note{position:absolute;z-index:650;left:10px;right:10px;bottom:82px;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+body.homefull .homemap:has(#sosOver:not(:empty))>.note{display:none}
