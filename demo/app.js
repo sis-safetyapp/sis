@@ -444,8 +444,9 @@ async function afterAuth(user) {
   const me = myRow();
   if (me && me.sharing) startSharing(true);
   setInterval(tick, 1000);
+  setInterval(() => { if (S.gid && !document.hidden) fetchMembers(); }, 60000); // realtime handles live updates; this is only a safety net
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && S.gid) fetchMembers(); });
   if (LIVE) { refreshDms(); setInterval(() => { if (!document.hidden) refreshDms(); }, 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshDms(); }); }
-  setInterval(() => { if (S.gid) fetchMembers(); }, 15000);
 }
 
 /* ---------------- groups & members ---------------- */
@@ -1248,7 +1249,7 @@ function refreshLive() {
 }
 async function go(tab) {
   S.tab = tab; render(); $('#main').scrollTop = 0;
-  if (tab === 'places') await loadPlaces();
+  if (tab === 'places' && !(S.places.length && Date.now() - (S.placesAt || 0) < 60000)) await loadPlaces();
   if (tab === 'sisterhood') await loadSisterhood();
 }
 
@@ -1256,7 +1257,7 @@ async function go(tab) {
 async function loadPlaces() {
   const { data, error } = await sb.from('places').select('*, reviews(id, user_id, author, feel, good, bad, body, created_at)').order('created_at', { ascending: false }).limit(500);
   if (error) return fail(error);
-  S.places = data || [];
+  S.places = data || []; S.placesAt = Date.now();
   if (S.tab === 'places') { $('#placeList').innerHTML = placeListHTML(); updatePlacesMap(); }
 }
 async function loadSisterhood() {
@@ -1517,7 +1518,14 @@ function renderChat(msgs, toEnd) {
   clearInterval(S.chatT);
   S.chatT = setInterval(async () => {
     if (!$('#chatMsg') || !S.chat) return clearInterval(S.chatT);
-    const m2 = await fetchChat(S.chat); if (m2 && m2.length !== S.chat.n) renderChat(m2, true);
+    if (document.hidden) return;
+    const c = S.chat, tbl = c.kind === 'dm' ? 'dm_messages' : 'event_messages', col = c.kind === 'dm' ? 'dm_id' : 'event_id';
+    const h = await sb.from(tbl).select('created_at').eq(col, c.id).order('created_at', { ascending: false }).limit(1);
+    if (h.error || S.chat !== c) return;
+    const sig = h.data && h.data[0] ? h.data[0].created_at : '';
+    if (sig === c.sig) return;
+    const m2 = await fetchChat(c);
+    if (m2 && S.chat === c) { c.sig = sig; if (m2.length !== c.n) renderChat(m2, true); }
   }, 6000);
 }
 async function openChat(c) { S.reply = null; S.chat = c; const msgs = await fetchChat(c); if (msgs) renderChat(msgs, true); }
@@ -1725,6 +1733,7 @@ document.addEventListener('click', async (e) => {
         clearInterval(S.chatT);
         S.chatT = setInterval(async () => {
           if (!$('#sheet').classList.contains('on') || !$('#bugMsg')) { clearInterval(S.chatT); return; }
+          if (document.hidden) return;
           const n = await fetchBugs(); if (n && n.rows.map((m) => m.id).join(',') !== S.bugSig) renderBugs(n);
         }, 6000);
         return;
