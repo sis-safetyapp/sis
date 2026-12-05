@@ -412,3 +412,9 @@ body.homefull .homemap:has(#sosOver:not(:empty))>.note{display:none}
 .note.notifyprompt small{font-size:12.5px;font-weight:500;opacity:.9}
 .note.notifyprompt em{font-style:normal;font-weight:800;font-size:13px;background:var(--accent-ink);color:var(--accent);padding:7px 12px;border-radius:999px;flex:none}
 .note.notifyprompt svg{width:22px;height:22px;flex:none}
+
+/* unread counters */
+.ncount{display:inline-block;min-width:16px;height:16px;padding:0 5px;border-radius:8px;background:var(--danger);color:#fff;font-size:10px;font-weight:800;line-height:16px;text-align:center;box-sizing:border-box}
+nav.tabs .ncount{position:absolute;top:0;right:calc(50% - 26px);height:18px;line-height:14px;border:2px solid var(--surface)}
+.seg .ncount{margin-left:4px;vertical-align:1px}
+.cmain.unr .cprev{font-weight:700;opacity:1}

@@ -444,6 +444,7 @@ async function afterAuth(user) {
   const me = myRow();
   if (me && me.sharing) startSharing(true);
   setInterval(tick, 1000);
+  if (LIVE) { refreshDms(); setInterval(() => { if (!document.hidden) refreshDms(); }, 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshDms(); }); }
   setInterval(() => { if (S.gid) fetchMembers(); }, 15000);
 }
 
@@ -956,6 +957,32 @@ function chatWhen(ts) {
 }
 const BACK = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>';
 const chatHead = (title, sub, who, extra) => `<div class="chathead"><button class="btn ghost sm" data-act="close" aria-label="Back">${BACK}</button>${who ? avatar(who) : ''}<div class="grow"><b>${title}</b>${sub ? `<span class="small muted">${sub}</span>` : ''}</div>${extra || ''}</div>`;
+function unreadChatN() {
+  return (S.dms || []).filter((d) => {
+    const st = chatSt(d.id), at = d.last_at ? new Date(d.last_at).getTime() : 0;
+    if (!at || (st.d && at <= st.d) || (st.a && at <= st.a)) return false;
+    return st.s ? at > st.s : Date.now() - at < 864e5;
+  }).length;
+}
+function updateBadges() {
+  if (!LIVE || !S.user) return;
+  const n = unreadChatN(), c = $('#tabs') && $('#tabs').querySelector('[data-tab="sisterhood"]');
+  if (c) {
+    let b = c.querySelector('.ncount');
+    if (n) { if (!b) { c.insertAdjacentHTML('beforeend', '<span class="ncount"></span>'); b = c.querySelector('.ncount'); } b.textContent = n > 9 ? '9+' : String(n); }
+    else if (b) b.remove();
+  }
+  try { if (navigator.setAppBadge) { if (n) navigator.setAppBadge(n); else navigator.clearAppBadge(); } } catch (e) { /* badge not supported */ }
+}
+async function refreshDms() {
+  if (!LIVE || !S.user) return;
+  const dm = await sb.rpc('my_dms'); if (dm.error) return;
+  const sig = (x) => (x || []).map((d) => d.id + ':' + d.last_at).join(',');
+  const changed = sig(dm.data) !== sig(S.dms);
+  S.dms = dm.data || [];
+  updateBadges();
+  if (changed && S.tab === 'sisterhood' && !S.chat && !$('#sheet').classList.contains('on')) render();
+}
 function chatRows() {
   const out = [];
   (S.dms || []).forEach((d) => {
@@ -976,7 +1003,7 @@ function chatRowHTML(r) {
   const tester = r.kind === 'tester', n = tester ? 0 : (r.kind === 'dm' ? 3 : 2);
   const acts = tester ? '' : `<div class="cacts"><button class="ca pin" data-act="chat-pin:${r.key}">${r.pinned ? 'Unpin' : 'Pin'}</button><button class="ca arch" data-act="chat-arch:${r.key}">${r.archived ? 'Unarchive' : 'Archive'}</button>${r.kind === 'dm' ? `<button class="ca del" data-act="chat-del-row:${r.key}">Delete</button>` : ''}</div>`;
   return `<div class="crow" style="--w:${n * 72}px">${acts}
-    <div class="cmain card ev" data-act="${r.act}" role="button" tabindex="0">${r.av}<div class="grow stack"><div class="row between"><h3>${esc(r.name)}</h3><span class="small muted">${r.pinned ? PINSVG + ' ' : ''}${r.when}</span></div><div class="row between"><p class="small muted cprev">${esc(r.preview)}</p>${r.unread ? '<span class="dot"></span>' : ''}</div></div>${tester ? '' : '<button class="more" data-act="chat-more" aria-label="Chat options">&middot;&middot;&middot;</button>'}</div></div>`;
+    <div class="cmain card ev${r.unread ? ' unr' : ''}" data-act="${r.act}" role="button" tabindex="0">${r.av}<div class="grow stack"><div class="row between"><h3>${esc(r.name)}</h3><span class="small muted">${r.pinned ? PINSVG + ' ' : ''}${r.when}</span></div><div class="row between"><p class="small muted cprev">${esc(r.preview)}</p>${r.unread ? '<span class="dot"></span>' : ''}</div></div>${tester ? '' : '<button class="more" data-act="chat-more" aria-label="Chat options">&middot;&middot;&middot;</button>'}</div></div>`;
 }
 (function () {
   let row = null, x0 = 0, y0 = 0, dx = 0, lock = '', tapAct = '', t0 = 0;
@@ -1090,7 +1117,7 @@ function sisterhoodScreen() {
   const act = seg === 'threads' ? ['new-thread', 'Topic'] : seg === 'events' ? ['new-event:meetup', 'Event'] : null;
   return `<section class="screen">
     <div><h1>Community</h1><p class="muted" style="margin-top:4px">Talk, ask, share. Meet up only if you want to.</p></div>
-    <div class="seg">${[['chats', 'Chats'], ['threads', 'Topics'], ['events', 'Events']].map(([k, l]) => `<button class="${seg === k ? 'on' : ''}" data-act="seg:${k}">${l}</button>`).join('')}</div>
+    <div class="seg">${[['chats', 'Chats'], ['threads', 'Topics'], ['events', 'Events']].map(([k, l]) => `<button class="${seg === k ? 'on' : ''}" data-act="seg:${k}">${l}${k === 'chats' && unreadChatN() ? ` <span class="ncount">${unreadChatN()}</span>` : ''}</button>`).join('')}</div>
     <div class="stack">${body}</div>${act ? `<button class="fab" data-act="${act[0]}" aria-label="${act[1]}">${ic('plus')}</button>` : ''}</section>`;
 }
 
@@ -1208,6 +1235,7 @@ function renderTabs() {
   const home = t.querySelector('[data-tab="home"]'), badge = home.querySelector('.badge');
   if (alert && !badge) home.insertAdjacentHTML('beforeend', '<span class="badge"></span>');
   else if (!alert && badge) badge.remove();
+  updateBadges();
 }
 function refreshLive() {
   if (S.tab !== 'home') { renderTabs(); return; }

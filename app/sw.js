@@ -7,14 +7,23 @@ self.addEventListener('push', (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (_) { d = { body: e.data ? e.data.text() : '' }; }
   const tag = d.tag || 'sis';
-  e.waitUntil(self.registration.showNotification(d.title || 'sis.', {
-    body: d.body || '',
-    tag,
-    icon: 'apple-touch-icon.png',
-    badge: 'apple-touch-icon.png',
-    requireInteraction: tag.indexOf('sos') === 0,
-    data: { url: d.url || './' },
-  }));
+  e.waitUntil((async () => {
+    await self.registration.showNotification(d.title || 'sis.', {
+      body: d.body || '',
+      tag,
+      icon: 'apple-touch-icon.png',
+      badge: 'apple-touch-icon.png',
+      requireInteraction: tag.indexOf('sos') === 0,
+      data: { url: d.url || './' },
+    });
+    // app icon badge: number of alerts still waiting; the app corrects it when opened
+    try {
+      if (self.navigator && self.navigator.setAppBadge) {
+        const n = (await self.registration.getNotifications()).length;
+        await self.navigator.setAppBadge(n || 1);
+      }
+    } catch (_) { /* badge not supported */ }
+  })());
 });
 
 self.addEventListener('notificationclick', (e) => {
