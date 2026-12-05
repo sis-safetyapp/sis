@@ -21,7 +21,9 @@ self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   e.waitUntil((async () => {
     const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    for (const c of all) { if ('focus' in c) return c.focus(); }
-    return self.clients.openWindow((e.notification.data && e.notification.data.url) || './');
+    const tag = e.notification.tag || '', id = tag.indexOf('msg-') === 0 ? tag.slice(4) : null;
+    for (const c of all) { if ('focus' in c) { if (id) c.postMessage({ type: 'open-chat', id }); return c.focus(); } }
+    const base = ((e.notification.data && e.notification.data.url) || './').split('#')[0];
+    return self.clients.openWindow(id ? base + '#msg-' + id : base);
   })());
 });

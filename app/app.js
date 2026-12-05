@@ -78,7 +78,7 @@ function autoMode() { const n = new Date(), ss = sunTime(n, false), sr = sunTime
 let toastT;
 function toast(msg, icon = 'check') { const t = $('#toast'); t.innerHTML = ic(icon) + `<span>${esc(msg)}</span>`; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 3000); }
 function openSheet(html) { if (window.sisStopNearbyDemo) window.sisStopNearbyDemo(); $('#sheet').innerHTML = '<div class="grab"></div>' + html; $('#sheet').classList.toggle('full', html.includes('class="chat"')); $('#sheet').classList.add('on'); $('#scrim').classList.add('on'); $('#sheet').scrollTop = 0; }
-function closeSheet() { clearInterval(S.chatT); const wasChat = !!S.chat; S.chat = null; if (wasChat) setTimeout(() => { try { render(); } catch (e) { /* ignore */ } }, 0); if (window.sisStopNearbyDemo) window.sisStopNearbyDemo(); $('#sheet').classList.remove('on'); $('#scrim').classList.remove('on'); S.addMode = false; if (S.rideMap) { try { S.rideMap.remove(); } catch (e) { /* ignore */ } S.rideMap = null; } }
+function closeSheet() { clearInterval(S.chatT); const wasChat = !!S.chat; S.chat = null; S.chatShown = null; if (wasChat) setTimeout(() => { try { render(); } catch (e) { /* ignore */ } }, 0); if (window.sisStopNearbyDemo) window.sisStopNearbyDemo(); $('#sheet').classList.remove('on'); $('#scrim').classList.remove('on'); S.addMode = false; if (S.rideMap) { try { S.rideMap.remove(); } catch (e) { /* ignore */ } S.rideMap = null; } }
 const sheetHead = (title) => `<div class="row between"><h2>${title}</h2><button class="btn ghost sm" data-act="close" aria-label="Close">${ic('x')}</button></div>`;
 function fail(e) {
   console.error(e);
@@ -580,12 +580,15 @@ async function sendPos(pos) {
   checkArrivedHome(lat, lng, accuracy, pos.coords.speed);
   if (S.lastSent && now - S.lastSent.t < 15000 && distM(S.lastSent, { lat, lng }) < 25) return;
   const ok = await updateMe({ lat, lng, accuracy: Math.round(accuracy), located_at: new Date().toISOString(), sharing: true });
-  if (ok && S.watchId != null) S.lastSent = { t: now, lat, lng };
+  if (S.watchId == null) { if (ok) updateMe({ sharing: false, lat: null, lng: null, accuracy: null, located_at: null }); return; }
+  if (ok) S.lastSent = { t: now, lat, lng };
 }
 function stopSharing(clear) {
   if (S.watchId != null) navigator.geolocation.clearWatch(S.watchId);
   S.watchId = null; S.lastSent = null; keepAwake(false);
-  if (S.gid) updateMe({ sharing: false, lat: null, lng: null, accuracy: null, located_at: null });
+  const off = { sharing: false, lat: null, lng: null, accuracy: null, located_at: null };
+  const row = myRow(); if (row) Object.assign(row, off);
+  if (S.gid) updateMe(off);
 }
 function locateOnce() {
   return new Promise((res) => {
@@ -676,7 +679,7 @@ function mountMap(key, el) {
   return maps[key];
 }
 function personIcon(name, color, sos) {
-  return L.divIcon({ className: '', iconSize: [0, 0], html: `<div class="mk ${sos ? 'sos' : ''}"><span class="pd" style="background:${color}">${esc(name[0]?.toUpperCase() || '?')}</span><span class="pl">${esc(name)}</span></div>` });
+  return L.divIcon({ className: '', iconSize: [0, 0], html: `<div class="mk ${sos ? 'is-sos' : ''}"><span class="pd" style="background:${color}">${esc(name[0]?.toUpperCase() || '?')}</span><span class="pl">${esc(name)}</span></div>` });
 }
 function updateGroupMap() {
   if (maps.around) updateHzMap();
@@ -1131,21 +1134,23 @@ async function fetchBugs() {
   return { rows, urls };
 }
 function renderBugs(d, toEnd) {
-  const draft = $('#bugMsg') ? $('#bugMsg').value : '', keep = $('#sheet').scrollTop;
+  const draft = $('#bugMsg') ? $('#bugMsg').value : '';
   const list = d.rows.map((m) => {
     const mine = m.created_by === S.user.id, u = m.image_path ? d.urls[m.image_path] : null;
     const img = m.image_path ? (u ? `<a href="${esc(u)}" target="_blank" rel="noopener"><img class="bugimg" src="${esc(u)}" alt="Screenshot"></a>` : '<p class="small muted">Screenshot unavailable</p>') : '';
     const act = mine ? `<button class="tiny" data-act="bug-del:${m.id}">Delete</button>` : S.admin ? `<button class="tiny" data-act="bug-del:${m.id}">Remove (moderator)</button>` : '';
     return `<div class="bub${mine ? ' me' : ''}"><div class="who">${esc(mine ? 'You' : m.author || 'Tester')} · ${ago(m.created_at)}</div>${img}${m.body ? `<p>${esc(m.body)}</p>` : ''}${act}</div>`;
   }).join('');
-  openSheet(`${chatHead('Tester chat', 'Report a bug, add a screenshot')}
-    <p class="small muted">Found a bug or something confusing? Tell us and add a screenshot. Every tester and the team can see this chat, so please hide anything private.</p>
-    <div class="chat">${list || '<p class="small muted" style="text-align:center">Nothing yet. Be the first.</p>'}</div>
+  const body = '<p class="small muted chatnote">Found a bug or something confusing? Tell us and add a screenshot. Every tester and the team can see this chat, so please hide anything private.</p>' + (list || '<p class="small muted" style="text-align:center">Nothing yet. Be the first.</p>');
+  const live = S.chatShown === 'bugs' && $('#sheet').classList.contains('on') && !!$('#bugMsg');
+  if (live) updateChatList(body, toEnd); else openSheet(`${chatHead('Tester chat', 'Report a bug, add a screenshot')}
+    <div class="chat">${body}</div>
+    <p class="small muted" id="bugFile">${S.bugFile ? 'Screenshot added: ' + esc(S.bugFile.name) : ''}</p>
     <div class="composer"><button class="btn ghost" data-act="bug-attach" aria-label="Add a screenshot">${ic('plus')}</button><input id="bugMsg" maxlength="500" placeholder="What happened?" aria-label="Message"><button class="btn" data-act="bug-send">Send</button></div>
-    <p class="small muted" id="bugFile">${S.bugFile ? 'Screenshot added: ' + esc(S.bugFile.name) : ''}</p><input type="file" id="bugPick" accept="image/*" hidden>`);
+    <input type="file" id="bugPick" accept="image/*" hidden>`);
   const inp = $('#bugMsg'); if (inp && draft) inp.value = draft;
   S.bugSig = d.rows.map((m) => m.id).join(',');
-  $('#sheet').scrollTop = toEnd ? $('#sheet').scrollHeight : keep;
+  if (!live) { chatToEnd(); S.chatShown = 'bugs'; }
 }
 async function shrinkImage(file) {
   const bmp = await createImageBitmap(file);
@@ -1232,6 +1237,7 @@ async function loadSisterhood() {
   const dm = await sb.rpc('my_dms'); S.dms = dm.error ? [] : (dm.data || []);
   if (LIVE && !S.adminChecked) { const a = await sb.rpc('is_admin'); S.admin = a.data === true; S.adminChecked = true; }
   if (S.tab === 'sisterhood') render();
+  if (S.pendingChat && openChatById(S.pendingChat)) S.pendingChat = null;
 }
 
 /* ---------------- sheets ---------------- */
@@ -1428,11 +1434,10 @@ function threadSheet(th, replies, toEnd) {
     tiny(`reply-to:${r.id}`, 'Reply', r.author) + (r.created_by === S.user.id ? tiny(`reply-del:${r.id}:${th.id}`, 'Delete') : tiny(`report:reply:${r.id}`, 'Report') + tiny(`dm-start:${r.created_by}:${r.author}`, 'Message') + mod('reply', r.id)),
     r.reply_to && byId[r.reply_to] ? `<div class="quote">${esc(byId[r.reply_to].author)}: ${esc(byId[r.reply_to].body.slice(0, 80))}</div>` : '')).join('');
   openSheet(`${chatHead(esc(th.title), '', th.author)}
-    <div class="chat">${first}${list || '<p class="small muted" style="text-align:center">No replies yet. Be the first.</p>'}</div>
+    <div class="chat"><p class="small muted chatnote">Please don't share names, photos or details that identify other people.</p>${first}${list || '<p class="small muted" style="text-align:center">No replies yet. Be the first.</p>'}</div>
     ${replyBarHTML()}
-    <div class="composer"><input id="thReply" maxlength="500" placeholder="Write a reply…" aria-label="Your reply"><button class="btn" data-act="reply-send:${th.id}">Send</button></div>
-    <p class="small muted">Please don't share names, photos or details that identify other people.</p>`);
-  if (toEnd) $('#sheet').scrollTop = $('#sheet').scrollHeight;
+    <div class="composer"><input id="thReply" maxlength="500" placeholder="Write a reply…" aria-label="Your reply"><button class="btn" data-act="reply-send:${th.id}">Send</button></div>`);
+  if (toEnd) chatToEnd();
 }
 async function openThread(id, toEnd) {
   S.reply = null;
@@ -1447,6 +1452,14 @@ async function fetchChat(c) {
   const cut = chatSt(c.id).d, data = r.data || [];
   return cut ? data.filter((m) => new Date(m.created_at).getTime() > cut) : data;
 }
+function chatToEnd() { const el = $('#sheet .chat'); if (el) el.scrollTop = el.scrollHeight; }
+function updateChatList(html, toEnd) {
+  const el = $('#sheet .chat'); if (!el) return;
+  const top = el.scrollTop, near = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+  el.innerHTML = html;
+  el.scrollTop = toEnd && near ? el.scrollHeight : top;
+  const rb = $('#replyBar'); if (rb) rb.outerHTML = replyBarHTML();
+}
 function renderChat(msgs, toEnd) {
   const c = S.chat; c.n = msgs.length; chatPut(c.id, { s: Date.now() });
   const byId = Object.fromEntries(msgs.map((m) => [m.id, m]));
@@ -1460,13 +1473,13 @@ function renderChat(msgs, toEnd) {
     return `<div class="bub${mine ? ' me' : ''}"><div class="who">${esc(who)} · ${ago(m.created_at)}</div>${q}<p>${esc(m.body)}</p>${acts}</div>`;
   }).join('');
   const draft = $('#chatMsg') ? $('#chatMsg').value : '';
-  openSheet(`${chatHead(esc(c.title), esc(c.sub || ''), c.kind === 'dm' ? c.title : '', c.kind === 'dm' ? `<button class="btn ghost sm" data-act="dm-block:${c.other}">Block</button>` : '')}
-    <div class="chat">${list || '<p class="small muted" style="text-align:center">No messages yet. Say hello.</p>'}</div>
+  const body = '<p class="small muted chatnote">No links, @handles or phone numbers here. Stay safe and keep chatting in sis.</p>' + (list || '<p class="small muted" style="text-align:center">No messages yet. Say hello.</p>');
+  const live = S.chatShown === c.id && $('#sheet').classList.contains('on') && !!$('#chatMsg');
+  if (live) updateChatList(body, toEnd); else openSheet(`${chatHead(esc(c.title), esc(c.sub || ''), c.kind === 'dm' ? c.title : '', c.kind === 'dm' ? `<button class="btn ghost sm" data-act="dm-block:${c.other}">Block</button>` : '')}
+    <div class="chat">${body}</div>
     ${replyBarHTML()}
-    <div class="composer"><input id="chatMsg" maxlength="1000" placeholder="Write a message…" aria-label="Your message"><button class="btn" data-act="chat-send">Send</button></div>
-    <p class="small muted">No links, @handles or phone numbers here. Stay safe and keep chatting in sis.</p>`);
-  if (draft) $('#chatMsg').value = draft;
-  if (toEnd) $('#sheet').scrollTop = $('#sheet').scrollHeight;
+    <div class="composer"><input id="chatMsg" maxlength="1000" placeholder="Write a message…" aria-label="Your message"><button class="btn" data-act="chat-send">Send</button></div>`);
+  if (!live) { if (draft) $('#chatMsg').value = draft; chatToEnd(); S.chatShown = c.id; }
   clearInterval(S.chatT);
   S.chatT = setInterval(async () => {
     if (!$('#chatMsg') || !S.chat) return clearInterval(S.chatT);
@@ -1775,7 +1788,7 @@ document.addEventListener('click', async (e) => {
         const c = S.chat, text = ($('#chatMsg').value || '').trim(); if (!c || !text) return toast('Write a message first', 'alert');
         const row = c.kind === 'dm' ? { dm_id: c.id, body: text, reply_to: S.reply ? S.reply.id : null } : { event_id: c.id, author: S.name, body: text, reply_to: S.reply ? S.reply.id : null };
         const { error } = await sb.from(c.kind === 'dm' ? 'dm_messages' : 'event_messages').insert(row); if (error) return fail(error);
-        S.reply = null; $('#chatMsg').value = ''; const msgs = await fetchChat(c); if (msgs) renderChat(msgs, true); return;
+        S.reply = null; $('#chatMsg').value = ''; const msgs = await fetchChat(c); if (msgs) { renderChat(msgs, true); chatToEnd(); } return;
       }
       case 'chat-del': {
         const c = S.chat; const { error } = await sb.from(c.kind === 'dm' ? 'dm_messages' : 'event_messages').delete().eq('id', arg); if (error) return fail(error);
@@ -1891,5 +1904,36 @@ function tick() {
   if (groupEnded() && S.watchId != null) { stopSharing(true); toast('Circle ended. Location sharing is off.', 'lock'); render(); }
   if (S.auto && Date.now() % 30000 < 1000) { const m = autoMode(); if (m !== S.mode) { S.mode = m; render(); } }
 }
+
+
+/* ---------------- messenger-like chat: keyboard fit, keep the keyboard open, notification taps ---------------- */
+function openChatById(id) {
+  const dm = (S.dms || []).find((d) => d.id === id);
+  const act = dm ? `dm-open:${dm.id}:${dm.other}:${esc(dm.other_name || 'Sister')}` : (S.events || []).some((e) => e.id === id) ? `event-chat:${id}` : null;
+  if (!act) return false;
+  const b = document.createElement('button'); b.dataset.act = act; b.hidden = true;
+  document.body.appendChild(b); b.click(); b.remove();
+  return true;
+}
+(function () {
+  const m = /msg-([0-9a-f-]{36})/.exec(location.hash);
+  if (m) S.pendingChat = m[1];
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => {
+    const d = e.data || {};
+    if (d.type === 'open-chat' && d.id && !openChatById(d.id)) S.pendingChat = d.id;
+  });
+  document.addEventListener('mousedown', (e) => {
+    if (e.target.closest('.composer .btn')) e.preventDefault();
+  });
+  const vv = window.visualViewport; if (!vv) return;
+  const fit = () => {
+    const root = document.documentElement;
+    root.style.setProperty('--vvh', vv.height + 'px');
+    root.style.setProperty('--vvt', vv.offsetTop + 'px');
+    const sh = $('#sheet');
+    if (sh && sh.classList.contains('full') && sh.classList.contains('on')) { window.scrollTo(0, 0); if (document.activeElement && document.activeElement.closest('.composer')) chatToEnd(); }
+  };
+  vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); fit();
+})();
 
 init();
