@@ -802,7 +802,7 @@ async function pushEnable() {
 function notifyPromptHTML() {
   if (EMBED) return '';
   if (!('Notification' in window) || Notification.permission !== 'default' || !S.gid) return '';
-  return `<button class="note info" data-act="notify" style="text-align:left">${ic('bell')}<span>Turn on alerts so you hear it when a sister needs you</span></button>`;
+  return `<button class="note info notifyprompt" data-act="notify" style="text-align:left">${ic('bell')}<span><b>Turn on alerts</b><small>So your phone buzzes when a sister writes or needs you</small></span><em>Turn on</em></button>`;
 }
 
 /* ---------------- hazard marks (Waze-style) ---------------- */
