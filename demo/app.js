@@ -2004,7 +2004,7 @@ function openChatById(id) {
     root.style.setProperty('--vvh', vv.height + 'px');
     root.style.setProperty('--vvt', vv.offsetTop + 'px');
     const sh = $('#sheet');
-    if (sh && sh.classList.contains('full') && sh.classList.contains('on')) { window.scrollTo(0, 0); if (document.activeElement && document.activeElement.closest('.composer')) chatToEnd(); }
+    if (sh && sh.classList.contains('full') && sh.classList.contains('on')) { if (window.scrollY || window.scrollX) window.scrollTo(0, 0); if (document.activeElement && document.activeElement.closest('.composer')) chatToEnd(); }
   };
   vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); fit();
 })();

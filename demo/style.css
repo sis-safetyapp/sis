@@ -418,3 +418,9 @@ body.homefull .homemap:has(#sosOver:not(:empty))>.note{display:none}
 nav.tabs .ncount{position:absolute;top:0;right:calc(50% - 26px);height:18px;line-height:14px;border:2px solid var(--surface)}
 .seg .ncount{margin-left:4px;vertical-align:1px}
 .cmain.unr .cprev{font-weight:700;opacity:1}
+
+
+/* open chat: no rubber-band bounce of the page behind it */
+html, body { overscroll-behavior: none; }
+.sheet.full { overscroll-behavior: none; }
+.sheet.full .chathead, .sheet.full .replybar { touch-action: none; }
