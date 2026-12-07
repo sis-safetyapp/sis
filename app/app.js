@@ -993,18 +993,36 @@ function chatRows() {
   });
   S.events.filter((e) => (e.event_members || []).some((x) => x.user_id === S.user.id)).forEach((e) => {
     const st = chatSt(e.id), t = new Date(e.starts_at);
+    if (st.d) return;
     out.push({ key: e.id, kind: 'event', act: `event-chat:${e.id}`, name: e.title, preview: eventCountLine(e), at: 0, when: t.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }), av: `<div class="datebox"><b>${t.getDate()}</b><span>${t.toLocaleDateString('en-GB', { month: 'short' })}</span></div>`, unread: false, archived: !!st.a });
   });
   if (LIVE) out.push({ key: 'tester', kind: 'tester', act: 'bug-open', name: 'Tester chat', preview: 'Report a bug or share a screenshot', at: 0, when: '', av: avatar('Tester'), unread: false, archived: false, top: true });
   out.forEach((r) => { r.pinned = r.kind === 'tester' || !!chatSt(r.key).p; });
   return out.sort((x, y) => (y.top ? 1 : 0) - (x.top ? 1 : 0) || (y.pinned ? 1 : 0) - (x.pinned ? 1 : 0) || (y.at || 0) - (x.at || 0));
 }
+function chatMenuSheet(r) {
+  openSheet(`${sheetHead(esc(r.name))}
+    <div class="list">
+      <button class="item" data-act="chat-menu-do:pin:${r.key}"><span class="grow"><span class="t">${r.pinned ? 'Unpin' : 'Pin to the top'}</span></span></button>
+      <button class="item" data-act="chat-menu-do:arch:${r.key}"><span class="grow"><span class="t">${r.archived ? 'Move back to chats' : 'Archive'}</span><br><span class="s">A new message brings it back</span></span></button>
+      <button class="item" data-act="chat-menu-do:del:${r.key}"><span class="grow"><span class="t" style="color:var(--danger)">Delete chat</span></span></button>
+    </div>`);
+}
+function chatDeleteSheet(r) {
+  const dm = r.kind === 'dm';
+  openSheet(`${sheetHead('Delete chat')}
+    <p class="small muted">${dm ? 'How should we delete this chat with ' + esc(r.name) + '?' : 'This removes the chat from your list. The other people in it keep it.'}</p>
+    <div class="stack">
+      <button class="btn block" data-act="chat-del-me:${r.key}">Delete for me</button>
+      ${dm ? `<button class="btn ghost block" style="color:var(--danger)" data-act="chat-del-both:${r.key}">Delete for both of us</button><p class="small muted">${ic('alert')} Delete for both of us removes every message for you and ${esc(r.name)}. It cannot be undone.</p>` : ''}
+    </div>`);
+}
 const PINSVG = '<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true" style="vertical-align:-1px"><path d="M16 3l5 5-2 1-3 3 1 5-1 1-4-4-5 5-1-1 5-5-4-4 1-1 5 1 3-3z"/></svg>';
 function chatRowHTML(r) {
-  const tester = r.kind === 'tester', n = tester ? 0 : (r.kind === 'dm' ? 3 : 2);
-  const acts = tester ? '' : `<div class="cacts"><button class="ca pin" data-act="chat-pin:${r.key}">${r.pinned ? 'Unpin' : 'Pin'}</button><button class="ca arch" data-act="chat-arch:${r.key}">${r.archived ? 'Unarchive' : 'Archive'}</button>${r.kind === 'dm' ? `<button class="ca del" data-act="chat-del-row:${r.key}">Delete</button>` : ''}</div>`;
+  const tester = r.kind === 'tester', n = tester ? 0 : 3;
+  const acts = tester ? '' : `<div class="cacts"><button class="ca pin" data-act="chat-pin:${r.key}">${r.pinned ? 'Unpin' : 'Pin'}</button><button class="ca arch" data-act="chat-arch:${r.key}">${r.archived ? 'Unarchive' : 'Archive'}</button><button class="ca del" data-act="chat-del-ask:${r.key}">Delete</button></div>`;
   return `<div class="crow" style="--w:${n * 72}px">${acts}
-    <div class="cmain card ev${r.unread ? ' unr' : ''}" data-act="${r.act}" role="button" tabindex="0">${r.av}<div class="grow stack"><div class="row between"><h3>${esc(r.name)}</h3><span class="small muted">${r.pinned ? PINSVG + ' ' : ''}${r.when}</span></div><div class="row between"><p class="small muted cprev">${esc(r.preview)}</p>${r.unread ? '<span class="dot"></span>' : ''}</div></div>${tester ? '' : '<button class="more" data-act="chat-more" aria-label="Chat options">&middot;&middot;&middot;</button>'}</div></div>`;
+    <div class="cmain card ev${r.unread ? ' unr' : ''}" data-act="${r.act}" role="button" tabindex="0">${r.av}<div class="grow stack"><div class="row between"><h3>${esc(r.name)}</h3><span class="small muted">${r.pinned ? PINSVG + ' ' : ''}${r.when}</span></div><div class="row between"><p class="small muted cprev">${esc(r.preview)}</p>${r.unread ? '<span class="dot"></span>' : ''}</div></div>${tester ? '' : '<button class="more" data-act="chat-menu:' + r.key + '" aria-label="Chat options">&middot;&middot;&middot;</button>'}</div></div>`;
 }
 (function () {
   let row = null, x0 = 0, y0 = 0, dx = 0, lock = '', tapAct = '', t0 = 0;
@@ -1461,7 +1479,7 @@ function newEventSheet(kind) {
     <p class="small muted">Others will see your first name. Please choose a public place.</p>
     <button class="btn block" data-act="event-save">Create plan</button>`);
 }
-function replyBarHTML() { return `<div class="replybar" id="replyBar"${S.reply ? '' : ' hidden'}>${S.reply ? `Replying to ${esc(S.reply.who)} <button data-act="reply-clear" aria-label="Cancel reply">✕</button>` : ''}</div>`; }
+function replyBarHTML() { return `<div class="replybar" id="replyBar"${S.reply || S.edit ? '' : ' hidden'}>${S.edit ? `Editing your message <button data-act="edit-clear" aria-label="Cancel edit">✕</button>` : S.reply ? `Replying to ${esc(S.reply.who)} <button data-act="reply-clear" aria-label="Cancel reply">✕</button>` : ''}</div>`; }
 function threadSheet(th, replies, toEnd) {
   const own = th.created_by === S.user.id, byId = Object.fromEntries(replies.map((r) => [r.id, r]));
   const tiny = (act, label, who) => `<button class="tiny" data-act="${act}"${who ? ` data-who="${esc(who)}"` : ''}>${label}</button>`;
@@ -1501,17 +1519,18 @@ function updateChatList(html, toEnd) {
 function renderChat(msgs, toEnd) {
   const c = S.chat; c.n = msgs.length; chatPut(c.id, { s: Date.now() });
   const byId = Object.fromEntries(msgs.map((m) => [m.id, m]));
+  S.chatMsgs = byId;
   const tiny = (act, label, who) => `<button class="tiny" data-act="${act}"${who ? ` data-who="${esc(who)}"` : ''}>${label}</button>`;
   const list = msgs.map((m) => {
     const mine = m.created_by === S.user.id, who = c.kind === 'dm' ? (mine ? 'You' : c.title) : (m.author || 'Sister');
     const q = m.reply_to && byId[m.reply_to] ? `<div class="quote">${esc(c.kind === 'dm' ? (byId[m.reply_to].created_by === S.user.id ? 'You' : c.title) : (byId[m.reply_to].author || 'Sister'))}: ${esc(byId[m.reply_to].body.slice(0, 80))}</div>` : '';
     let acts = tiny(`reply-to:${m.id}`, 'Reply', who);
-    if (mine) acts += tiny(`chat-del:${m.id}`, 'Delete');
+    if (mine) acts += tiny(`chat-edit:${m.id}`, 'Edit') + tiny(`chat-del:${m.id}`, 'Delete');
     else { acts += tiny(`report:${c.kind === 'dm' ? 'dm_msg' : 'event_msg'}:${m.id}`, 'Report'); if (c.kind === 'event') acts += tiny(`dm-start:${m.created_by}:${who}`, 'Message'); if (S.admin && c.kind === 'event') acts += tiny(`mod-del:event_msg:${m.id}`, 'Remove (moderator)'); }
-    return `<div class="bub${mine ? ' me' : ''}"><div class="who">${esc(who)} · ${ago(m.created_at)}</div>${q}<p>${esc(m.body)}</p>${acts}</div>`;
+    return `<div class="bub${mine ? ' me' : ''}"><div class="who">${esc(who)} · ${ago(m.created_at)}${m.edited_at ? ' · edited' : ''}</div>${q}<p>${esc(m.body)}</p>${acts}</div>`;
   }).join('');
   const draft = $('#chatMsg') ? $('#chatMsg').value : '';
-  const body = '<p class="small muted chatnote">No links, @handles or phone numbers here. Stay safe and keep chatting in sis.</p>' + (list || '<p class="small muted" style="text-align:center">No messages yet. Say hello.</p>');
+  const body = '<p class="small muted chatnote">No links, @handles or phone numbers here. Stay safe and keep chatting in sis. Hold a message to reply, edit or delete it.</p>' + (list || '<p class="small muted" style="text-align:center">No messages yet. Say hello.</p>');
   const live = S.chatShown === c.id && $('#sheet').classList.contains('on') && !!$('#chatMsg');
   if (live) updateChatList(body, toEnd); else openSheet(`${chatHead(esc(c.title), esc(c.sub || ''), c.kind === 'dm' ? c.title : '', c.kind === 'dm' ? `<button class="btn ghost sm" data-act="dm-block:${c.other}">Block</button>` : '')}
     <div class="chat">${body}</div>
@@ -1526,12 +1545,13 @@ function renderChat(msgs, toEnd) {
     const h = await sb.from(tbl).select('created_at').eq(col, c.id).order('created_at', { ascending: false }).limit(1);
     if (h.error || S.chat !== c) return;
     const sig = h.data && h.data[0] ? h.data[0].created_at : '';
+    if (!sig && c.n > 0 && c.kind === 'dm') { const th = await sb.from('dm_threads').select('id').eq('id', c.id).maybeSingle(); if (!th.error && !th.data && S.chat === c) { closeSheet(); await refreshDms(); render(); toast('This chat was deleted', 'check'); } return; }
     if (sig === c.sig) return;
     const m2 = await fetchChat(c);
     if (m2 && S.chat === c) { c.sig = sig; if (m2.length !== c.n) renderChat(m2, true); }
   }, 6000);
 }
-async function openChat(c) { S.reply = null; S.chat = c; const msgs = await fetchChat(c); if (msgs) renderChat(msgs, true); }
+async function openChat(c) { S.reply = null; S.edit = null; S.chat = c; const msgs = await fetchChat(c); if (msgs) renderChat(msgs, true); }
 function reportSheet(kind, id) {
   openSheet(`${sheetHead('Report')}
     <p class="small muted">Tell us what is wrong. Only the sis. team sees your report, and the author is not told who reported.</p>
@@ -1832,7 +1852,7 @@ document.addEventListener('click', async (e) => {
         S.pins = S.pins || new Set(); if (on) S.pins.delete(arg); else S.pins.add(arg);
         render(); toast(on ? 'Removed from favourites' : 'Pinned to the top', 'check'); return;
       }
-      case 'reply-to': { S.reply = { id: arg, who: el.dataset.who || 'Sister' }; const bar = $('#replyBar'); if (bar) { bar.hidden = false; bar.innerHTML = `Replying to ${esc(S.reply.who)} <button data-act="reply-clear" aria-label="Cancel reply">✕</button>`; } const inp = $('#chatMsg') || $('#thReply'); if (inp) inp.focus(); return; }
+      case 'reply-to': { S.edit = null; S.reply = { id: arg, who: el.dataset.who || 'Sister' }; const bar = $('#replyBar'); if (bar) { bar.hidden = false; bar.innerHTML = `Replying to ${esc(S.reply.who)} <button data-act="reply-clear" aria-label="Cancel reply">✕</button>`; } const inp = $('#chatMsg') || $('#thReply'); if (inp) inp.focus(); return; }
       case 'reply-clear': { S.reply = null; const bar = $('#replyBar'); if (bar) { bar.hidden = true; bar.innerHTML = ''; } return; }
       case 'event-chat': { const e = S.events.find((x) => x.id === arg); if (!e) return; return openChat({ kind: 'event', id: arg, title: e.title, sub: eventCountLine(e) }); }
       case 'dm-open': { const [id, other, ...nm] = arg.split(':'); return openChat({ kind: 'dm', id, other, title: nm.join(':') || 'Sister', sub: 'Private chat' }); }
@@ -1848,6 +1868,11 @@ document.addEventListener('click', async (e) => {
       }
       case 'chat-send': {
         const c = S.chat, text = ($('#chatMsg').value || '').trim(); if (!c || !text) return toast('Write a message first', 'alert');
+        if (S.edit) {
+          const { error } = await sb.from(c.kind === 'dm' ? 'dm_messages' : 'event_messages').update({ body: text }).eq('id', S.edit.id); if (error) return fail(error);
+          S.edit = null; $('#chatMsg').value = ''; const bar = $('#replyBar'); if (bar) { bar.hidden = true; bar.innerHTML = ''; }
+          const msgs = await fetchChat(c); if (msgs) renderChat(msgs); toast('Message updated', 'check'); return;
+        }
         const row = c.kind === 'dm' ? { dm_id: c.id, body: text, reply_to: S.reply ? S.reply.id : null } : { event_id: c.id, author: S.name, body: text, reply_to: S.reply ? S.reply.id : null };
         const { error } = await sb.from(c.kind === 'dm' ? 'dm_messages' : 'event_messages').insert(row); if (error) return fail(error);
         S.reply = null; $('#chatMsg').value = ''; const msgs = await fetchChat(c); if (msgs) { renderChat(msgs, true); chatToEnd(); } return;
@@ -1857,6 +1882,30 @@ document.addEventListener('click', async (e) => {
         const msgs = await fetchChat(c); if (msgs) renderChat(msgs); return;
       }
       case 'hz-fold': { const bar = el.closest('.hzbar'); bar.classList.toggle('col'); ls.set('hzcol', bar.classList.contains('col') ? '1' : '0'); return; }
+      case 'chat-menu': { const r = chatRows().find((x) => x.key === arg); if (r) chatMenuSheet(r); return; }
+      case 'chat-menu-do': {
+        const [what, key] = arg.split(':'); closeSheet();
+        if (what === 'pin') { const on = !chatSt(key).p; chatPut(key, { p: on ? Date.now() : null, a: null }); render(); toast(on ? 'Pinned to the top' : 'Unpinned', 'check'); return; }
+        if (what === 'arch') { const was = chatSt(key).a; chatPut(key, { a: was ? null : Date.now(), p: null }); render(); toast(was ? 'Moved back to chats' : 'Archived. A new message brings it back.', 'check'); return; }
+        if (what === 'del') { const r = chatRows().find((x) => x.key === key); if (r) chatDeleteSheet(r); return; }
+        return;
+      }
+      case 'chat-del-ask': { const r = chatRows().find((x) => x.key === arg); if (r) chatDeleteSheet(r); return; }
+      case 'chat-del-me': chatPut(arg, { d: Date.now(), a: null }); closeSheet(); render(); toast('Chat deleted for you', 'check'); return;
+      case 'chat-del-both': {
+        if (!el.dataset.sure) { el.dataset.sure = '1'; el.textContent = 'Tap again to delete for both'; return; }
+        el.disabled = true;
+        const { error } = await sb.rpc('delete_dm', { p_dm: arg });
+        if (error) { el.disabled = false; if (error.code === 'P0001') return toast('This chat has a report, so it can only be deleted for you', 'alert'); return fail(error); }
+        chatPut(arg, { d: Date.now(), a: null }); closeSheet(); await refreshDms(); render(); toast('Chat deleted for both of you', 'check'); return;
+      }
+      case 'chat-edit': {
+        const m = S.chatMsgs && S.chatMsgs[arg]; if (!m) return;
+        S.edit = { id: arg }; S.reply = null;
+        const bar = $('#replyBar'); if (bar) { bar.hidden = false; bar.innerHTML = 'Editing your message <button data-act="edit-clear" aria-label="Cancel edit">✕</button>'; }
+        const inp = $('#chatMsg'); if (inp) { inp.value = m.body; inp.focus(); } return;
+      }
+      case 'edit-clear': { S.edit = null; const inp = $('#chatMsg'); if (inp) inp.value = ''; const bar = $('#replyBar'); if (bar) { bar.hidden = true; bar.innerHTML = ''; } return; }
       case 'chat-more': { const r = el.closest('.crow'), was = r.classList.contains('open'); document.querySelectorAll('.crow.open').forEach((x) => x.classList.remove('open')); if (!was) r.classList.add('open'); return; }
       case 'chat-arch': { const was = chatSt(arg).a; chatPut(arg, { a: was ? null : Date.now(), p: null }); render(); toast(was ? 'Moved back to chats' : 'Archived. A new message brings it back.', 'check'); return; }
       case 'chat-del-row': { if (!el.dataset.sure) { el.dataset.sure = '1'; el.textContent = 'Sure?'; return; } chatPut(arg, { d: Date.now(), a: null }); render(); toast('Chat deleted for you', 'check'); return; }
