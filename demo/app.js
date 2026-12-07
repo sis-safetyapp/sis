@@ -435,6 +435,7 @@ async function afterAuth(user) {
   if (!p) return renderWelcome(user);
   S.name = p.name; S.phone = p.phone || '';
   await loadGroups();
+  if (LIVE) await chatSync.pull();
   const join = new URLSearchParams(location.search).get('join') || ls.get('pendingJoin');
   ls.set('pendingJoin', '');
   if (LIVE) history.replaceState(null, '', `${location.pathname}?live=1`);
@@ -948,7 +949,41 @@ const chatState = {
   set(o) { ls.set('chatstate', JSON.stringify(o)); }
 };
 function chatSt(id) { return chatState.get()[id] || {}; }
-function chatPut(id, patch) { const o = chatState.get(); o[id] = { ...(o[id] || {}), ...patch }; chatState.set(o); }
+function chatPut(id, patch) { const o = chatState.get(); o[id] = { ...(o[id] || {}), ...patch }; chatState.set(o); chatSync.mark(id); }
+/* read time, delete, archive and pin are also kept in the database, so they survive reinstalling the icon or signing in on another phone */
+const chatSync = {
+  timer: null,
+  dirty() { try { return JSON.parse(ls.get('chatdirty') || '[]'); } catch (e) { return []; } },
+  setDirty(a) { ls.set('chatdirty', JSON.stringify(a)); },
+  mark(id) {
+    if (!LIVE || !S.user || id === 'tester') return;
+    const d = this.dirty(); if (!d.includes(id)) { d.push(id); this.setDirty(d); }
+    clearTimeout(this.timer); this.timer = setTimeout(() => this.push(), 800);
+  },
+  async push() {
+    if (!LIVE || !S.user) return;
+    const ids = this.dirty(); if (!ids.length) return;
+    const o = chatState.get();
+    const rows = ids.map((id) => { const x = o[id] || {}; return { user_id: S.user.id, chat_id: id, s: x.s ?? null, d: x.d ?? null, a: x.a ?? null, p: x.p ?? null, updated_at: new Date().toISOString() }; });
+    try {
+      const { error } = await sb.from('chat_state').upsert(rows, { onConflict: 'user_id,chat_id' });
+      if (!error) this.setDirty(this.dirty().filter((id) => !ids.includes(id)));
+    } catch (e) { /* offline: stays marked and is sent next time */ }
+  },
+  async pull() {
+    if (!LIVE || !S.user) return;
+    try {
+      const { data, error } = await sb.from('chat_state').select('chat_id, s, d, a, p');
+      if (error) return;
+      const o = chatState.get(), dirty = this.dirty(), remote = new Set();
+      (data || []).forEach((r) => { remote.add(r.chat_id); if (!dirty.includes(r.chat_id)) o[r.chat_id] = { s: r.s, d: r.d, a: r.a, p: r.p }; });
+      const only = Object.keys(o).filter((id) => !remote.has(id) && id !== 'tester');
+      if (only.length) { const d = this.dirty(); only.forEach((id) => { if (!d.includes(id)) d.push(id); }); this.setDirty(d); }
+      chatState.set(o);
+      if (this.dirty().length) this.push();
+    } catch (e) { /* offline: the phone copy is used */ }
+  }
+};
 function chatWhen(ts) {
   const d = new Date(ts), now = new Date();
   if (d.toDateString() === now.toDateString()) return fmtTime(d);
