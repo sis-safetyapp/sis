@@ -1204,7 +1204,7 @@ function renderBugs(d, toEnd) {
     <input type="file" id="bugPick" accept="image/*" hidden>`);
   const inp = $('#bugMsg'); if (inp && draft) inp.value = draft;
   S.bugSig = d.rows.map((m) => m.id).join(',');
-  if (!live) { chatToEnd(); S.chatShown = 'bugs'; }
+  if (!live) { chatToEndSoon(); S.chatShown = 'bugs'; }
 }
 async function shrinkImage(file) {
   const bmp = await createImageBitmap(file);
@@ -1509,6 +1509,14 @@ async function fetchChat(c) {
   return cut ? data.filter((m) => new Date(m.created_at).getTime() > cut) : data;
 }
 function chatToEnd() { const el = $('#sheet .chat'); if (el) el.scrollTop = el.scrollHeight; }
+/* a freshly opened chat settles after the sheet slides in and screenshots load, so keep it at the newest message for a moment */
+function chatToEndSoon() {
+  chatToEnd(); requestAnimationFrame(chatToEnd); setTimeout(chatToEnd, 150); setTimeout(chatToEnd, 450);
+  const el = $('#sheet .chat'); if (!el) return;
+  const t0 = Date.now(); let moved = false;
+  el.addEventListener('touchstart', () => { moved = true; }, { passive: true, once: true });
+  el.addEventListener('load', () => { if (!moved && Date.now() - t0 < 4000) chatToEnd(); }, true);
+}
 function updateChatList(html, toEnd) {
   const el = $('#sheet .chat'); if (!el) return;
   const top = el.scrollTop, near = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
@@ -1536,7 +1544,7 @@ function renderChat(msgs, toEnd) {
     <div class="chat">${body}</div>
     ${replyBarHTML()}
     <div class="composer"><input id="chatMsg" maxlength="1000" placeholder="Write a message…" aria-label="Your message"><button class="btn" data-act="chat-send">Send</button></div>`);
-  if (!live) { if (draft) $('#chatMsg').value = draft; chatToEnd(); S.chatShown = c.id; }
+  if (!live) { if (draft) $('#chatMsg').value = draft; chatToEndSoon(); S.chatShown = c.id; }
   clearInterval(S.chatT);
   S.chatT = setInterval(async () => {
     if (!$('#chatMsg') || !S.chat) return clearInterval(S.chatT);
