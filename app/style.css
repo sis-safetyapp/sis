@@ -424,3 +424,7 @@ nav.tabs .ncount{position:absolute;top:0;right:calc(50% - 26px);height:18px;line
 html, body { overscroll-behavior: none; }
 .sheet.full { overscroll-behavior: none; }
 .sheet.full .chathead, .sheet.full .replybar { touch-action: none; }
+
+
+/* the message menu (hold a message) must sit above the full-screen chat sheet (z-index 1001) */
+.msgmenu { z-index: 1200; }
