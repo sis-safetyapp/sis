@@ -1080,8 +1080,11 @@ function pastEventsHTML() {
   }, { passive: true });
   document.addEventListener('touchend', () => {
     if (!on) return; on = false; const s = sh(); if (!s) return;
-    s.style.transition = ''; s.style.transform = '';
-    if (lock === 'x' && dx > 90) closeSheet();
+    if (lock === 'x' && dx > 90) {
+      /* keep sliding to the right, then close without a snap-back */
+      s.style.transition = 'transform .2s ease-out'; s.style.transform = 'translateX(100%)';
+      setTimeout(() => { closeSheet(); s.style.transition = 'none'; s.style.transform = ''; void s.offsetWidth; s.style.transition = ''; }, 200);
+    } else { s.style.transition = ''; s.style.transform = ''; }
   });
 })();
 function sisterhoodScreen() {
