@@ -1151,7 +1151,7 @@ function meScreen() {
     <div class="list">
       <a class="item" href="../privacy/" target="_blank" rel="noopener"><span class="grow"><span class="t">Privacy policy</span><br><span class="s">What we keep and how to delete it</span></span></a>
       ${LIVE ? '<button class="item" data-act="bug-open"><span class="grow"><span class="t">Tester chat</span><br><span class="s">Report a bug and share a screenshot</span></span></button>' : ''}
-      <a class="item" href="https://tally.so/r/4a7DrO" target="_blank" rel="noopener"><span class="grow"><span class="t">Tell us what you think</span><br><span class="s">Short and optional, it helps us a lot</span></span></a>
+      ${LIVE ? '<button class="item" data-act="feedback"><span class="grow"><span class="t">Send feedback</span><br><span class="s">A short form, about 3 minutes</span></span></button>' : '<a class="item" href="https://tally.so/r/4a7DrO" target="_blank" rel="noopener"><span class="grow"><span class="t">Tell us what you think</span><br><span class="s">Short and optional, it helps us a lot</span></span></a>'}
       <a class="item" href="mailto:yoursis.app@gmail.com"><span class="grow"><span class="t">Contact us</span><br><span class="s">yoursis.app@gmail.com</span></span></a>
     </div>
     ${LIVE ? '<button class="btn ghost block" data-act="signout">Sign out on this device</button><button class="btn ghost block" data-act="delete-account">Delete my account and data</button>' : ''}
@@ -1556,6 +1556,22 @@ function profileSheet() {
     <div class="field"><label for="ePhone">Phone (optional)</label><input id="ePhone" type="tel" maxlength="30" value="${esc(S.phone)}"></div>
     <button class="btn block" data-act="profile-save">Save</button>`);
 }
+/* ---------------- tester feedback (live app only) ---------------- */
+function feedbackSheet() {
+  const pk = (id, opts, act = 'pick-one') => `<div class="pick" id="${id}" style="flex-wrap:wrap">${opts.map(([v, t]) => `<button data-act="${act}" data-v="${v}">${t}</button>`).join('')}</div>`;
+  openSheet(`${sheetHead('Tell us how it went')}
+    <p class="small muted">${ic('lock')} Your answers are linked to your sis. account. Everything is optional.</p>
+    <div class="field"><span class="lab">What phone are you using?</span>${pk('fbDevice', [['iphone', 'iPhone'], ['android', 'Android'], ['other', 'Something else']])}</div>
+    <div class="field"><span class="lab">How was adding sis. to your Home Screen and signing in?</span>${pk('fbSetup', [['easy', 'Easy, no problems'], ['tricky', 'A bit tricky'], ['failed', 'I could not finish it']])}</div>
+    <div class="field"><span class="lab">Did alerts arrive when sis. was closed?</span>${pk('fbAlerts', [['yes', 'Yes, I got them'], ['no', 'No, nothing arrived'], ['off', 'I did not turn them on'], ['untested', 'I did not test this']])}</div>
+    <div class="field"><span class="lab">What did you try? Tick everything.</span>${pk('fbTried', [['share_location', 'Share location'], ['on_my_way', 'On my way'], ['places', 'Places'], ['chats', 'Chats'], ['topics', 'Topics'], ['events', 'Events'], ['sos', 'SOS']], 'fb-multi')}</div>
+    <div class="field"><span class="lab">How easy was sis. to use? (1 is hard, 5 is very easy)</span>${pk('fbEase', [['1', '1'], ['2', '2'], ['3', '3'], ['4', '4'], ['5', '5']])}</div>
+    <div class="field"><label for="fbLiked">What did you like?</label><textarea id="fbLiked" maxlength="2000" rows="3" placeholder="Anything that felt good, helpful or cozy"></textarea></div>
+    <div class="field"><label for="fbIssues">Was anything confusing, slow or broken?</label><textarea id="fbIssues" maxlength="2000" rows="4" placeholder="What did you tap, what did you expect, and what happened?"></textarea></div>
+    <div class="field"><span class="lab">Would you use sis. regularly?</span>${pk('fbUse', [['yes', 'Yes'], ['maybe', 'Maybe'], ['no', 'Not really']])}</div>
+    <div class="field"><span class="lab">Would you pay a small monthly price for sis.?</span>${pk('fbPay', [['yes', 'Yes'], ['maybe', 'Maybe, it depends'], ['no', 'No']])}</div>
+    <button class="btn block" data-act="fb-send">Send</button>`);
+}
 async function safePlacesSheet() {
   if (!S.places.length) await loadPlaces();
   const here = (await Promise.race([locateOnce(), new Promise((r) => setTimeout(() => r(null), 3000))])) || { lat: TALLINN[0], lng: TALLINN[1] };
@@ -1913,6 +1929,17 @@ document.addEventListener('click', async (e) => {
         const { data, error } = await sb.from('events').insert({ created_by: S.user.id, organizer: S.name, title, kind: 'meetup', starts_at: when.toISOString(), place: $('#ePlace').value.trim() || null, capacity: cap, description: $('#eDesc').value.trim() || null }).select().single();
         if (error) return fail(error);
         await sb.rpc('join_event', { p_event: data.id, p_name: S.name }); closeSheet(); await loadSisterhood(); toast('Plan created', 'users'); return;
+      }
+      case 'feedback': return feedbackSheet();
+      case 'fb-multi': el.classList.toggle('on'); return;
+      case 'fb-send': {
+        const fb = { device: picked('#fbDevice') || null, setup: picked('#fbSetup') || null, alerts: picked('#fbAlerts') || null, tried: [...document.querySelectorAll('#fbTried .on')].map((b) => b.dataset.v), ease: picked('#fbEase') ? parseInt(picked('#fbEase'), 10) : null, liked: $('#fbLiked').value.trim() || null, issues: $('#fbIssues').value.trim() || null, use_often: picked('#fbUse') || null, would_pay: picked('#fbPay') || null };
+        if (!fb.device && !fb.setup && !fb.alerts && !fb.tried.length && !fb.ease && !fb.liked && !fb.issues && !fb.use_often && !fb.would_pay) return toast('Add at least one answer', 'alert');
+        el.disabled = true;
+        const { error } = await sb.from('feedback').insert(fb);
+        if (error) { el.disabled = false; if (error.code === 'P0001') return toast('Please wait a few minutes before sending more', 'alert'); return fail(error); }
+        openSheet(`${sheetHead('Thank you, sis!')}<p class="muted">Your answers help us make sis. safer and cozier for everyone. With love, sis.</p><button class="btn block" data-act="close">Done</button>`);
+        return;
       }
       case 'edit-profile': return profileSheet();
       case 'profile-save': {
