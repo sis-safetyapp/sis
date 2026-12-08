@@ -1075,6 +1075,18 @@ async function refreshDms() {
   const sig = (x) => (x || []).map((d) => d.id + ':' + d.last_at).join(',');
   const changed = sig(dm.data) !== sig(S.dms);
   S.dms = dm.data || [];
+  /* a chat whose last message is mine is not "new": mark it read (checked once per message) */
+  S.lastBy = S.lastBy || {};
+  await Promise.all(S.dms.map(async (d) => {
+    const at = d.last_at ? new Date(d.last_at).getTime() : 0, st = chatSt(d.id);
+    if (!at || (st.d && at <= st.d) || (st.a && at <= st.a) || (st.s ? at <= st.s : Date.now() - at >= 864e5)) return;
+    const k = d.id + ':' + d.last_at;
+    if (!(k in S.lastBy)) {
+      const { data: lm } = await sb.from('dm_messages').select('created_by').eq('dm_id', d.id).order('created_at', { ascending: false }).limit(1);
+      S.lastBy[k] = lm && lm[0] ? lm[0].created_by : null;
+    }
+    if (S.lastBy[k] === S.user.id) chatPut(d.id, { s: at + 1 });
+  }));
   updateBadges();
   if (changed && S.tab === 'sisterhood' && !S.chat && !$('#sheet').classList.contains('on')) render();
 }
