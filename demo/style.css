@@ -428,3 +428,6 @@ html, body { overscroll-behavior: none; }
 
 /* the message menu (hold a message) must sit above the full-screen chat sheet (z-index 1001) */
 .msgmenu { z-index: 1200; }
+
+/* while a full-screen chat is open, nothing from the page behind may shine through (iOS keyboard accessory bar is translucent) */
+body:has(#sheet.full.on) .scrim { background: var(--bg); opacity: 1; }
