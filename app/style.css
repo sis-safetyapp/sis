@@ -431,3 +431,8 @@ html, body { overscroll-behavior: none; }
 
 /* while a full-screen chat is open, nothing from the page behind may shine through (iOS keyboard accessory bar is translucent) */
 body:has(#sheet.full.on) .scrim { background: var(--bg); opacity: 1; }
+
+/* SOS sheet: solid banner in light mode (the glass look is for dark map overlays), calmer buttons in dark mode */
+body:not(.night) #sheet .banner:not(.late) { background: var(--danger); border: 0; color: #fff; backdrop-filter: none; -webkit-backdrop-filter: none; }
+body.night .btn.danger { background: #C23B45; color: #fff; }
+body.night .btn.safe { background: #2E8F69; color: #fff; }
