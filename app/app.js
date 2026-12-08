@@ -407,6 +407,27 @@ function renderWelcome(user) {
   </section>`;
 }
 
+function renderInvite(user) {
+  $('#tabs').hidden = true;
+  $('#main').innerHTML = `<section class="screen" style="padding-top:12px"><div class="logo-big">${LOGO(120, 86)}</div>
+    <div class="stack"><p class="eyebrow">Sis · private test</p><h1>Hi sis!</h1>
+    <p class="muted">We're in a small private test right now. Enter your invite code to come in.</p></div>
+    <div class="field"><label for="invCode">Invite code</label><input id="invCode" maxlength="40" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="e.g. SIS-TEST"></div>
+    <button class="btn block" data-act="invite-go">Continue</button>
+    <p class="small muted">No code yet? Ask the sis. team who invited you, or come back when sis. opens up.</p>
+    <button class="btn ghost block" data-act="invite-out">Sign out</button></section>`;
+}
+async function doInvite() {
+  const code = ($('#invCode').value || '').trim();
+  if (!code) return toast('Enter your invite code', 'alert');
+  const btn = document.querySelector('[data-act="invite-go"]'); btn.disabled = true;
+  try {
+    const { error } = await sb.rpc('redeem_invite', { p_code: code });
+    if (error) { btn.disabled = false; if (error.code === 'P0001') return toast("That code didn't work. Check it and try again.", 'alert'); return fail(error); }
+    await afterAuth(S.user);
+  } catch (e) { btn.disabled = false; fail(e); }
+}
+
 async function doGoogle() {
   const join = new URLSearchParams(location.search).get('join');
   if (join) ls.set('pendingJoin', join);
@@ -430,6 +451,12 @@ async function doWelcome() {
 
 async function afterAuth(user) {
   S.user = user;
+  if (LIVE) {
+    /* private test: only invited people get in (allowed email or invite code) */
+    const { data: ok, error: accErr } = await sb.rpc('has_access');
+    if (!accErr && ok === false) return renderInvite(user);
+    if (accErr && accErr.code !== 'PGRST202' && accErr.code !== '42883') throw accErr;
+  }
   const { data: p, error } = await sb.from('profiles').select('name, phone').eq('id', user.id).maybeSingle();
   if (error) throw error;
   if (!p) return renderWelcome(user);
@@ -2041,6 +2068,8 @@ document.addEventListener('click', async (e) => {
         S.name = name; S.phone = phone || ''; ls.set('name', name); closeSheet(); await fetchMembers(); render(); toast('Saved'); return;
       }
       case 'toggle-auto': S.auto = !S.auto; ls.set('auto', S.auto ? '1' : '0'); if (S.auto) S.mode = autoMode(); return render();
+      case 'invite-go': return doInvite();
+      case 'invite-out': await sb.auth.signOut(); location.reload(); return;
       case 'signout': if (!el.dataset.sure) { el.dataset.sure = '1'; el.textContent = 'Tap again to sign out. Your circles stay, but this device forgets you.'; return; } stopSharing(true); await sb.auth.signOut(); location.reload(); return;
       case 'delete-account': {
         if (!el.dataset.sure) { el.dataset.sure = '1'; el.textContent = 'Tap again to permanently delete your account and all your data. This cannot be undone.'; return; }
