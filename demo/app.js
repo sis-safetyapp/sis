@@ -474,6 +474,8 @@ async function doWelcome() {
 
 async function afterAuth(user) {
   S.user = user;
+  /* the profile request runs at the same time as the access check */
+  let profP = Promise.resolve(sb.from('profiles').select('name, phone').eq('id', user.id).maybeSingle()); profP.catch(() => {});
   if (LIVE) {
     /* private test: only invited people get in (allowed email or invite code) */
     let { data: ok, error: accErr } = await sb.rpc('has_access');
@@ -482,19 +484,18 @@ async function afterAuth(user) {
       if (saved) {
         ls.set('inviteCode', ''); S.invCode = saved;
         const r = await sb.rpc('redeem_invite', { p_code: saved });
-        if (!r.error && r.data === true) ok = true;
+        if (!r.error && r.data === true) { ok = true; profP = Promise.resolve(sb.from('profiles').select('name, phone').eq('id', user.id).maybeSingle()); }
         else if (r.error && r.error.code !== 'P0001') throw r.error;
       }
       if (ok === false) return renderInvite(user);
     }
     if (accErr && accErr.code !== 'PGRST202' && accErr.code !== '42883') throw accErr;
   }
-  const { data: p, error } = await sb.from('profiles').select('name, phone').eq('id', user.id).maybeSingle();
+  const { data: p, error } = await profP;
   if (error) throw error;
   if (!p) return renderWelcome(user);
   S.name = p.name; S.phone = p.phone || '';
-  await loadGroups();
-  if (LIVE) await chatSync.pull();
+  await Promise.all([loadGroups(), LIVE ? chatSync.pull() : null]);
   const join = new URLSearchParams(location.search).get('join') || ls.get('pendingJoin');
   ls.set('pendingJoin', '');
   if (LIVE) history.replaceState(null, '', `${location.pathname}?live=1`);
@@ -1085,7 +1086,7 @@ async function refreshDms() {
   S.dms = dm.data || [];
   /* a chat whose last message is mine is not "new": mark it read (checked once per message) */
   S.lastBy = S.lastBy || {};
-  await Promise.all(S.dms.map(async (d) => {
+  const marked = Promise.all(S.dms.map(async (d) => {
     const at = d.last_at ? new Date(d.last_at).getTime() : 0, st = chatSt(d.id);
     if (!at || (st.d && at <= st.d) || (st.a && at <= st.a) || (st.s ? at <= st.s : Date.now() - at >= 864e5)) return;
     const k = d.id + ':' + d.last_at;
@@ -1093,9 +1094,10 @@ async function refreshDms() {
       const { data: lm } = await sb.from('dm_messages').select('created_by').eq('dm_id', d.id).order('created_at', { ascending: false }).limit(1);
       S.lastBy[k] = lm && lm[0] ? lm[0].created_by : null;
     }
-    if (S.lastBy[k] === S.user.id) chatPut(d.id, { s: at + 1 });
+    if (S.lastBy[k] === S.user.id) { chatPut(d.id, { s: at + 1 }); return true; }
   }));
   updateBadges();
+  marked.then((r) => { if (r.some(Boolean)) { updateBadges(); if (S.tab === 'sisterhood' && !S.chat && !$('#sheet').classList.contains('on')) render(); } }).catch(() => {});
   if (changed && S.tab === 'sisterhood' && !S.chat && !$('#sheet').classList.contains('on')) render();
 }
 function chatRows() {

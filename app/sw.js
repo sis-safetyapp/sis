@@ -1,6 +1,20 @@
 /* sis. service worker: shows alerts that arrive while the app is closed.
-   It does not cache anything, so the app always loads fresh. */
+   It never caches the app itself (app.js, style.css, index.html), so updates always load fresh.
+   Only the third-party libraries in /vendor/ are kept, so reopening the app is faster.
+   If a file in /vendor/ ever changes, raise the number in VENDOR. */
+const VENDOR = 'sis-vendor-v1';
 self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('fetch', (e) => {
+  const u = new URL(e.request.url);
+  if (e.request.method !== 'GET' || u.origin !== self.location.origin || !/\/vendor\//.test(u.pathname)) return;
+  e.respondWith(caches.open(VENDOR).then(async (c) => {
+    const hit = await c.match(e.request);
+    if (hit) return hit;
+    const res = await fetch(e.request);
+    if (res.ok) c.put(e.request, res.clone());
+    return res;
+  }));
+});
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 
 self.addEventListener('push', (e) => {
