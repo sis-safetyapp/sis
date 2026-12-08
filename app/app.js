@@ -1306,17 +1306,22 @@ async function fetchBugs() {
 }
 function renderBugs(d, toEnd) {
   const draft = $('#bugMsg') ? $('#bugMsg').value : '';
+  const byId = Object.fromEntries(d.rows.map((m) => [m.id, m]));
+  const name = (m) => (m.created_by === S.user.id ? 'You' : m.author || 'Tester');
   const list = d.rows.map((m) => {
     const mine = m.created_by === S.user.id, u = m.image_path ? d.urls[m.image_path] : null;
+    const r = m.reply_to && byId[m.reply_to];
+    const q = r ? `<div class="quote">${esc(name(r))}: ${esc((r.body || 'Screenshot').slice(0, 80))}</div>` : '';
     const img = m.image_path ? (u ? `<a href="${esc(u)}" target="_blank" rel="noopener"><img class="bugimg" src="${esc(u)}" data-k="${esc(m.image_path)}" alt="Screenshot"></a>` : '<p class="small muted">Screenshot unavailable</p>') : '';
-    const act = mine ? `<button class="tiny" data-act="bug-del:${m.id}">Delete</button>` : S.admin ? `<button class="tiny" data-act="bug-del:${m.id}">Remove (moderator)</button>` : '';
-    return `<div class="bub${mine ? ' me' : ''}"><div class="who">${esc(mine ? 'You' : m.author || 'Tester')} · ${ago(m.created_at)}</div>${img}${m.body ? `<p>${esc(m.body)}</p>` : ''}${act}</div>`;
+    const act = `<button class="tiny" data-act="reply-to:${m.id}" data-who="${esc(name(m))}">Reply</button>` + (mine ? `<button class="tiny" data-act="bug-del:${m.id}">Delete</button>` : S.admin ? `<button class="tiny" data-act="bug-del:${m.id}">Remove (moderator)</button>` : '');
+    return `<div class="bub${mine ? ' me' : ''}"><div class="who">${esc(name(m))} · ${ago(m.created_at)}</div>${q}${img}${m.body ? `<p>${esc(m.body)}</p>` : ''}${act}</div>`;
   }).join('');
   const body = '<p class="small muted chatnote">Found a bug or something confusing? Tell us and add a screenshot. Every tester and the team can see this chat, so please hide anything private.</p>' + (list || '<p class="small muted" style="text-align:center">Nothing yet. Be the first.</p>');
   const live = S.chatShown === 'bugs' && $('#sheet').classList.contains('on') && !!$('#bugMsg');
   if (live) updateChatList(body, toEnd); else openSheet(`${chatHead('Tester chat', 'Report a bug, add a screenshot')}
     <div class="chat">${body}</div>
     <p class="small muted" id="bugFile">${S.bugFile ? 'Screenshot added: ' + esc(S.bugFile.name) : ''}</p>
+    ${replyBarHTML()}
     <div class="composer"><button class="btn ghost" data-act="bug-attach" aria-label="Add a screenshot">${ic('plus')}</button><input id="bugMsg" maxlength="500" placeholder="What happened?" aria-label="Message"><button class="btn" data-act="bug-send">Send</button></div>
     <input type="file" id="bugPick" accept="image/*" hidden>`);
   const inp = $('#bugMsg'); if (inp && draft) inp.value = draft;
@@ -1857,7 +1862,11 @@ function callAccept() {
     if (!st || st.held) return;
     const dx = e.clientX - st.x, dy = e.clientY - st.y;
     if (!st.swipe && (Math.abs(dy) > 10 || dx > 10)) { clearTimeout(st.timer); st = null; return; }
-    if (dx < -12) { st.swipe = true; clearTimeout(st.timer); st.bub.classList.add('drag'); }
+    if (dx < -12 && !st.swipe) {
+      // swipe only where the message can be answered
+      if (!st.bub.querySelector('.tiny[data-act^="reply-to:"]')) { clearTimeout(st.timer); st = null; return; }
+      st.swipe = true; clearTimeout(st.timer); st.bub.classList.add('drag');
+    }
     if (st.swipe) { st.dx = dx; st.bub.style.transform = 'translateX(' + Math.max(dx, -72) + 'px)'; st.bub.style.setProperty('--sw', Math.min(1, -dx / 56)); }
   });
   const end = (cancel) => {
@@ -1933,7 +1942,7 @@ document.addEventListener('click', async (e) => {
       case 'see-member': { const m = S.members.find((x) => x.user_id === arg); if (!m || m.lat == null) { toast('No location shared right now', 'alert'); return; } if (S.tab !== 'home') await go('home'); const M = maps.around; if (M) { M.map.setView([m.lat, m.lng], 16); const el = $('#aroundMap'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } return; }
       case 'bug-open': {
         const d = await fetchBugs(); if (!d) return;
-        S.bugFile = null; renderBugs(d, true);
+        S.bugFile = null; S.reply = null; S.edit = null; renderBugs(d, true);
         clearInterval(S.chatT);
         S.chatT = setInterval(async () => {
           if (!$('#sheet').classList.contains('on') || !$('#bugMsg')) { clearInterval(S.chatT); return; }
@@ -1953,9 +1962,13 @@ document.addEventListener('click', async (e) => {
           path = `${S.user.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
           const up = await sb.storage.from(BUG_BUCKET).upload(path, blob, { contentType: 'image/jpeg' }); if (up.error) return fail(up.error);
         }
-        const { error } = await sb.from('bug_messages').insert({ author: S.name, body: text, image_path: path });
+        const row = { author: S.name, body: text, image_path: path };
+        if (S.reply) row.reply_to = S.reply.id;
+        let { error } = await sb.from('bug_messages').insert(row);
+        // the reply_to column is added by supabase/tester-reply.sql; until it runs, send without the reply
+        if (error && row.reply_to && /reply_to/.test(error.message || '')) { delete row.reply_to; ({ error } = await sb.from('bug_messages').insert(row)); }
         if (error) { if (path) sb.storage.from(BUG_BUCKET).remove([path]); return fail(error); }
-        S.bugFile = null; if (inp) inp.value = '';
+        S.bugFile = null; S.reply = null; if (inp) inp.value = '';
         const d = await fetchBugs(); if (d) renderBugs(d, true); return;
       }
       case 'bug-del': {
@@ -2017,7 +2030,7 @@ document.addEventListener('click', async (e) => {
         S.pins = S.pins || new Set(); if (on) S.pins.delete(arg); else S.pins.add(arg);
         render(); toast(on ? 'Removed from favourites' : 'Pinned to the top', 'check'); return;
       }
-      case 'reply-to': { S.edit = null; S.reply = { id: arg, who: el.dataset.who || 'Sister' }; const bar = $('#replyBar'); if (bar) { bar.hidden = false; bar.innerHTML = `Replying to ${esc(S.reply.who)} <button data-act="reply-clear" aria-label="Cancel reply">✕</button>`; } const inp = $('#chatMsg') || $('#thReply'); if (inp) inp.focus(); return; }
+      case 'reply-to': { S.edit = null; S.reply = { id: arg, who: el.dataset.who || 'Sister' }; const bar = $('#replyBar'); if (bar) { bar.hidden = false; bar.innerHTML = `Replying to ${esc(S.reply.who)} <button data-act="reply-clear" aria-label="Cancel reply">✕</button>`; } const inp = $('#chatMsg') || $('#thReply') || $('#bugMsg'); if (inp) inp.focus(); return; }
       case 'reply-clear': { S.reply = null; const bar = $('#replyBar'); if (bar) { bar.hidden = true; bar.innerHTML = ''; } return; }
       case 'event-chat': { const e = S.events.find((x) => x.id === arg); if (!e) return; return openChat({ kind: 'event', id: arg, title: e.title, sub: eventCountLine(e) }); }
       case 'dm-open': { const [id, other, ...nm] = arg.split(':'); return openChat({ kind: 'dm', id, other, title: nm.join(':') || 'Sister', sub: 'Private chat' }); }
