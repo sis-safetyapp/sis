@@ -44,9 +44,11 @@ self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   e.waitUntil((async () => {
     const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    const tag = e.notification.tag || '', id = tag.indexOf('msg-') === 0 ? tag.slice(4) : null;
+    const tag = e.notification.tag || '';
+    // 'msg-<id>' opens that chat, 'tester' opens the Tester chat
+    const id = tag.indexOf('msg-') === 0 ? tag.slice(4) : tag === 'tester' ? 'tester' : null;
     for (const c of all) { if ('focus' in c) { if (id) c.postMessage({ type: 'open-chat', id }); return c.focus(); } }
     const base = ((e.notification.data && e.notification.data.url) || './').split('#')[0];
-    return self.clients.openWindow(id ? base + '#msg-' + id : base);
+    return self.clients.openWindow(id === 'tester' ? base + '#tester' : id ? base + '#msg-' + id : base);
   })());
 });

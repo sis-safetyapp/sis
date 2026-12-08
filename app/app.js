@@ -2180,6 +2180,7 @@ function tick() {
 
 /* ---------------- messenger-like chat: keyboard fit, keep the keyboard open, notification taps ---------------- */
 function openChatById(id) {
+  if (id === 'tester') { if (!LIVE || !S.user) return false; const b = document.createElement('button'); b.dataset.act = 'bug-open'; b.hidden = true; document.body.appendChild(b); b.click(); b.remove(); return true; }
   const dm = (S.dms || []).find((d) => d.id === id);
   const act = dm ? `dm-open:${dm.id}:${dm.other}:${esc(dm.other_name || 'Sister')}` : (S.events || []).some((e) => e.id === id) ? `event-chat:${id}` : null;
   if (!act) return false;
@@ -2190,6 +2191,7 @@ function openChatById(id) {
 (function () {
   const m = /msg-([0-9a-f-]{36})/.exec(location.hash);
   if (m) S.pendingChat = m[1];
+  else if (/^#tester\b/.test(location.hash)) S.pendingChat = 'tester';
   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => {
     const d = e.data || {};
     if (d.type === 'open-chat' && d.id && !openChatById(d.id)) S.pendingChat = d.id;
