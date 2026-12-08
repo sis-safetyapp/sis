@@ -409,10 +409,11 @@ function renderWelcome(user) {
 
 function renderInvite(user) {
   $('#tabs').hidden = true;
+  const fromUrl = new URLSearchParams(location.search).get('code'); if (fromUrl) S.invCode = fromUrl;
   $('#main').innerHTML = `<section class="screen" style="padding-top:12px"><div class="logo-big">${LOGO(120, 86)}</div>
     <div class="stack"><p class="eyebrow">Sis · private test</p><h1>Hi sis!</h1>
     <p class="muted">We're in a small private test right now. Enter your invite code to come in.</p></div>
-    <div class="field"><label for="invCode">Invite code</label><input id="invCode" maxlength="40" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Your code"></div>
+    <div class="field"><label for="invCode">Invite code</label><input id="invCode" maxlength="40" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Your code" value="${esc(S.invCode || '')}"></div>
     <button class="btn block" data-act="invite-go">Continue</button>
     <p class="small muted">No code yet? Ask the sis. team who invited you, or come back when sis. opens up.</p>
     <button class="btn ghost block" data-act="invite-out">Sign out</button></section>`;
@@ -422,15 +423,37 @@ async function doInvite() {
   if (!code) return toast('Enter your invite code', 'alert');
   const btn = document.querySelector('[data-act="invite-go"]'); btn.disabled = true;
   try {
-    const { error } = await sb.rpc('redeem_invite', { p_code: code });
-    if (error) { btn.disabled = false; if (error.code === 'P0001') return toast("That code didn't work. Check it and try again.", 'alert'); return fail(error); }
+    const { data, error } = await sb.rpc('redeem_invite', { p_code: code });
+    if (error) { btn.disabled = false; if (error.code === 'P0001') return toast(/too_many/.test(error.message || '') ? 'Too many tries. Please wait an hour or ask for a new code.' : "That code didn't work. Check it and try again.", 'alert'); return fail(error); }
+    if (data !== true) { btn.disabled = false; return toast("That code didn't work. Check it and try again.", 'alert'); }
     await afterAuth(S.user);
   } catch (e) { btn.disabled = false; fail(e); }
+}
+
+const inviteLink = (code) => `${location.origin}${location.pathname}?live=1&code=${encodeURIComponent(code)}`;
+async function inviteSheet() {
+  openSheet(`${sheetHead('Invite a sister')}<p class="muted">Loading…</p>`);
+  const { data, error } = await sb.rpc('my_invites');
+  if (error) { closeSheet(); return fail(error); }
+  const rows = data || [];
+  const left = Math.max(0, 3 - rows.length);
+  const list = rows.map((r) => `<div class="item"><span class="grow"><span class="t">${esc(r.code)}</span><br><span class="s">${r.used ? 'She joined' : 'Waiting for her'}</span></span>${r.used ? `<span class="pill safe">${ic('check')}Joined</span>` : `<button class="btn sm" data-act="invite-share:${esc(r.code)}">Share</button>`}</div>`).join('');
+  openSheet(`${sheetHead('Invite a sister')}
+    <p class="small muted">sis. is a private test. Each invite is for one woman you trust. You can still create ${left} invite${left === 1 ? '' : 's'}.</p>
+    ${list ? `<div class="list">${list}</div>` : ''}
+    ${left ? '<button class="btn block" data-act="invite-new">Create an invite</button>' : ''}`);
+}
+async function shareInvite(code) {
+  const url = inviteLink(code);
+  const text = "I'm inviting you to sis., a private safety app where women look out for each other. Open this link to come in:";
+  if (navigator.share) { try { await navigator.share({ title: 'Join me on sis.', text, url }); return; } catch (err) { if (err && err.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(url); toast('Link copied', 'link'); } catch (e) { toast('Copy this link: ' + url, 'link'); }
 }
 
 async function doGoogle() {
   const join = new URLSearchParams(location.search).get('join');
   if (join) ls.set('pendingJoin', join);
+  const inv = new URLSearchParams(location.search).get('code'); if (inv) ls.set('inviteCode', inv);
   const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: `${location.origin}${location.pathname}?live=1` } });
   if (error) fail(error);
 }
@@ -453,8 +476,17 @@ async function afterAuth(user) {
   S.user = user;
   if (LIVE) {
     /* private test: only invited people get in (allowed email or invite code) */
-    const { data: ok, error: accErr } = await sb.rpc('has_access');
-    if (!accErr && ok === false) return renderInvite(user);
+    let { data: ok, error: accErr } = await sb.rpc('has_access');
+    if (!accErr && ok === false) {
+      const saved = ls.get('inviteCode');
+      if (saved) {
+        ls.set('inviteCode', ''); S.invCode = saved;
+        const r = await sb.rpc('redeem_invite', { p_code: saved });
+        if (!r.error && r.data === true) ok = true;
+        else if (r.error && r.error.code !== 'P0001') throw r.error;
+      }
+      if (ok === false) return renderInvite(user);
+    }
     if (accErr && accErr.code !== 'PGRST202' && accErr.code !== '42883') throw accErr;
   }
   const { data: p, error } = await sb.from('profiles').select('name, phone').eq('id', user.id).maybeSingle();
@@ -1230,6 +1262,7 @@ function meScreen() {
     </div></div>
     <div class="list">
       <a class="item" href="../privacy/" target="_blank" rel="noopener"><span class="grow"><span class="t">Privacy policy</span><br><span class="s">What we keep and how to delete it</span></span></a>
+      ${LIVE ? '<button class="item" data-act="invite-open"><span class="grow"><span class="t">Invite a sister</span><br><span class="s">Share a personal invite link</span></span></button>' : ''}
       ${LIVE ? '<button class="item" data-act="bug-open"><span class="grow"><span class="t">Tester chat</span><br><span class="s">Report a bug and share a screenshot</span></span></button>' : ''}
       ${LIVE ? '<button class="item" data-act="feedback"><span class="grow"><span class="t">Send feedback</span><br><span class="s">A short form, about 3 minutes</span></span></button>' : '<a class="item" href="https://tally.so/r/4a7DrO" target="_blank" rel="noopener"><span class="grow"><span class="t">Tell us what you think</span><br><span class="s">Short and optional, it helps us a lot</span></span></a>'}
       <a class="item" href="mailto:yoursis.app@gmail.com"><span class="grow"><span class="t">Contact us</span><br><span class="s">yoursis.app@gmail.com</span></span></a>
@@ -2068,6 +2101,9 @@ document.addEventListener('click', async (e) => {
         S.name = name; S.phone = phone || ''; ls.set('name', name); closeSheet(); await fetchMembers(); render(); toast('Saved'); return;
       }
       case 'toggle-auto': S.auto = !S.auto; ls.set('auto', S.auto ? '1' : '0'); if (S.auto) S.mode = autoMode(); return render();
+      case 'invite-open': return inviteSheet();
+      case 'invite-new': { const { error } = await sb.rpc('create_invite'); if (error) { if (error.code === 'P0001') return toast('You have used all your invites.', 'alert'); return fail(error); } return inviteSheet(); }
+      case 'invite-share': return shareInvite(arg);
       case 'invite-go': return doInvite();
       case 'invite-out': await sb.auth.signOut(); location.reload(); return;
       case 'signout': if (!el.dataset.sure) { el.dataset.sure = '1'; el.textContent = 'Tap again to sign out. Your circles stay, but this device forgets you.'; return; } stopSharing(true); await sb.auth.signOut(); location.reload(); return;
