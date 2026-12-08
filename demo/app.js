@@ -415,7 +415,7 @@ function renderInvite(user) {
     <p class="muted">We're in a small private test right now. Enter your invite code to come in.</p></div>
     <div class="field"><label for="invCode">Invite code</label><input id="invCode" maxlength="40" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Your code" value="${esc(S.invCode || '')}"></div>
     <button class="btn block" data-act="invite-go">Continue</button>
-    <p class="small muted">No code yet? Ask the sis. team who invited you, or come back when sis. opens up.</p>
+    <p class="small muted">No code yet? Ask the sister who invited you, or write to us at <a href="mailto:yoursis.app@gmail.com?subject=sis.%20invite">yoursis.app@gmail.com</a>.</p>
     <button class="btn ghost block" data-act="invite-out">Sign out</button></section>`;
 }
 async function doInvite() {
