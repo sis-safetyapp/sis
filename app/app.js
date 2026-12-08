@@ -412,7 +412,7 @@ function renderInvite(user) {
   $('#main').innerHTML = `<section class="screen" style="padding-top:12px"><div class="logo-big">${LOGO(120, 86)}</div>
     <div class="stack"><p class="eyebrow">Sis · private test</p><h1>Hi sis!</h1>
     <p class="muted">We're in a small private test right now. Enter your invite code to come in.</p></div>
-    <div class="field"><label for="invCode">Invite code</label><input id="invCode" maxlength="40" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="e.g. SIS-TEST"></div>
+    <div class="field"><label for="invCode">Invite code</label><input id="invCode" maxlength="40" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Your code"></div>
     <button class="btn block" data-act="invite-go">Continue</button>
     <p class="small muted">No code yet? Ask the sis. team who invited you, or come back when sis. opens up.</p>
     <button class="btn ghost block" data-act="invite-out">Sign out</button></section>`;
