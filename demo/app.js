@@ -1344,8 +1344,6 @@ document.addEventListener('change', (e) => {
 /* ---------------- render ---------------- */
 function applyMode() {
   document.body.classList.toggle('night', S.mode === 'night');
-  const gEl = document.getElementById('greet');
-  if (gEl) { const h = new Date().getHours(); const w = h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; const n = String(S.name || '').trim().split(' ')[0]; gEl.textContent = S.tab !== 'home' ? '' : n ? `${w}, ${n}` : w; }
   document.querySelector('meta[name="theme-color"]').setAttribute('content', S.mode === 'night' ? '#121022' : '#F7F5F2');
 }
 function render() {
@@ -1777,10 +1775,33 @@ function sosSheet() {
     <button class="btn safe block" data-act="sos-safe">${ic('check')}I'm safe now</button>`);
 }
 let callT;
-/* fake call ringtone: made with Web Audio, no sound file. The audio is unlocked on the tap
-   (iPhone plays sound only after a tap), then rings 5 s later. iPhone has no vibration for web apps,
-   and in silent mode the ring is muted, like a real call. */
-let ringT = null, ringVib = null, ringOut = null;
+/* fake call ringtone: made in code, no sound file. iPhone mutes Web Audio when the ring/silent switch
+   is on, so the ring is played through an <audio> element, which iPhone plays in silent mode too.
+   The sound file is 5 s of silence followed by the ring, and it starts on the tap itself
+   (iPhone plays sound only when it starts on a tap). iPhone has no vibration for web apps. */
+const RING_DELAY = 5, RING_LEN = 30, RING_RATE = 16000;
+const RING_NOTES = [[1319, 0], [988, 0.16], [1319, 0.32], [988, 0.48], [1319, 0.9], [988, 1.06], [1319, 1.22], [988, 1.38]];
+let ringT = null, ringVib = null, ringOut = null, ringEl = null, ringUrl = null;
+function ringWavUrl() {
+  if (ringUrl) return ringUrl;
+  const n = Math.round((RING_DELAY + RING_LEN) * RING_RATE), buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const str = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+  str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVE'); str(12, 'fmt '); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, RING_RATE, true); v.setUint32(28, RING_RATE * 2, true);
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, n * 2, true);
+  for (let c = 0; c < RING_LEN / 3; c++) {
+    RING_NOTES.forEach(([f, t]) => {
+      const s0 = Math.round((RING_DELAY + c * 3 + t) * RING_RATE), len = Math.round(0.15 * RING_RATE);
+      for (let i = 0; i < len && s0 + i < n; i++) {
+        const env = Math.min(1, i / (0.01 * RING_RATE), (len - i) / (0.03 * RING_RATE));
+        v.setInt16(44 + (s0 + i) * 2, Math.round(Math.sin(2 * Math.PI * f * i / RING_RATE) * env * 0.6 * 32767), true);
+      }
+    });
+  }
+  ringUrl = URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+  return ringUrl;
+}
+/* Web Audio fallback, used only if the <audio> element cannot play */
 function unlockAudio() {
   try {
     audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
@@ -1791,33 +1812,45 @@ function unlockAudio() {
 function ringOnce() {
   if (!audioCtx) return;
   const ctx = audioCtx, t0 = ctx.currentTime + 0.05;
-  [[1319, 0], [988, 0.16], [1319, 0.32], [988, 0.48], [1319, 0.9], [988, 1.06], [1319, 1.22], [988, 1.38]].forEach(([f, t]) => {
+  RING_NOTES.forEach(([f, t]) => {
     const o = ctx.createOscillator(), g = ctx.createGain();
     o.type = 'sine'; o.frequency.value = f; o.connect(g); g.connect(ctx.destination);
     g.gain.setValueAtTime(0.0001, t0 + t); g.gain.exponentialRampToValueAtTime(0.3, t0 + t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + t + 0.15);
     o.start(t0 + t); o.stop(t0 + t + 0.16);
   });
 }
+/* called on the tap: starts the silent lead-in of the ring file right away */
+function armRing() {
+  stopRing();
+  try {
+    ringEl = new Audio(ringWavUrl()); ringEl.preload = 'auto'; ringEl.setAttribute('playsinline', '');
+    const p = ringEl.play();
+    if (p && p.catch) p.catch((e) => { console.warn('Ringtone could not play, using Web Audio:', e); ringEl = null; unlockAudio(); });
+  } catch (e) { ringEl = null; unlockAudio(); }
+}
 function stopRing() {
   clearInterval(ringT); clearInterval(ringVib); clearTimeout(ringOut); ringT = ringVib = ringOut = null;
+  if (ringEl) { try { ringEl.pause(); } catch (e) { /* already stopped */ } ringEl = null; }
   try { navigator.vibrate && navigator.vibrate(0); } catch (e) { /* no vibration */ }
 }
 function startRing() {
-  stopRing();
-  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
-  ringOnce(); ringT = setInterval(ringOnce, 3000);
+  // the <audio> element is already playing and reaches the ring now; otherwise ring with Web Audio
+  if (!ringEl) {
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    ringOnce(); ringT = setInterval(ringOnce, 3000);
+  }
   const vib = () => { try { navigator.vibrate && navigator.vibrate([800, 400, 800]); } catch (e) { /* no vibration */ } };
   vib(); ringVib = setInterval(vib, 3000);
-  ringOut = setTimeout(stopRing, 30000); // like a missed call: stop ringing after 30 s
+  ringOut = setTimeout(stopRing, RING_LEN * 1000); // like a missed call: stop ringing after 30 s
 }
 function fakeCall() {
-  unlockAudio();
+  armRing();
   toast('Incoming call in 5 seconds. Put your phone away.', 'phone');
   setTimeout(() => {
     $('#callLayer').innerHTML = `<div class="call"><p style="opacity:.7">Incoming call…</p><div><span class="av">M</span><div class="who">Mom</div><p style="opacity:.7;margin-top:4px">mobile</p></div>
       <div class="acts"><button data-act="call-end"><span class="c" style="background:#e5484d">${ic('end')}</span>Decline</button><button data-act="call-accept"><span class="c" style="background:#30a46c">${ic('phone')}</span>Accept</button></div></div>`;
     startRing();
-  }, 5000);
+  }, RING_DELAY * 1000);
 }
 function callAccept() {
   stopRing();
