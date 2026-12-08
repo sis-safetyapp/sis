@@ -373,7 +373,7 @@ async function init() {
   if (authErr) history.replaceState(null, '', `${location.pathname}?live=1`);
   try {
     const { data: { session } } = await sb.auth.getSession();
-    if (!session) { renderWelcome(); if (authErr) toast('This beta is invite-only right now. Write to us at yoursis.app@gmail.com to get access.', 'alert'); return; }
+    if (!session) { renderWelcome(); if (authErr) { const m = String(authErr); toast(/signups? not allowed|access_denied/i.test(m) ? 'This beta is invite-only right now. Write to us at yoursis.app@gmail.com to get access.' : 'Sign-in failed: ' + m.slice(0, 160), 'alert'); } return; }
     await afterAuth(session.user);
   } catch (e) { fail(e); renderWelcome(); }
 }
