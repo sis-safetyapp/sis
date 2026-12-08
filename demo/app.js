@@ -431,7 +431,7 @@ async function doInvite() {
 }
 
 const inviteLink = (code) => `${location.origin}${location.pathname}?live=1&code=${encodeURIComponent(code)}`;
-async function inviteSheet() {
+async function appInviteSheet() {
   openSheet(`${sheetHead('Invite a sister')}<p class="muted">Loading…</p>`);
   const { data, error } = await sb.rpc('my_invites');
   if (error) { closeSheet(); return fail(error); }
@@ -2122,8 +2122,8 @@ document.addEventListener('click', async (e) => {
         S.name = name; S.phone = phone || ''; ls.set('name', name); closeSheet(); await fetchMembers(); render(); toast('Saved'); return;
       }
       case 'toggle-auto': S.auto = !S.auto; ls.set('auto', S.auto ? '1' : '0'); if (S.auto) S.mode = autoMode(); return render();
-      case 'invite-open': return inviteSheet();
-      case 'invite-new': { const { error } = await sb.rpc('create_invite'); if (error) { if (error.code === 'P0001') return toast('You have used all your invites.', 'alert'); return fail(error); } return inviteSheet(); }
+      case 'invite-open': return appInviteSheet();
+      case 'invite-new': { const { error } = await sb.rpc('create_invite'); if (error) { if (error.code === 'P0001') return toast('You have used all your invites.', 'alert'); return fail(error); } return appInviteSheet(); }
       case 'invite-share': return shareInvite(arg);
       case 'show-code': { const r = $('#codeRow'); if (r) r.hidden = false; el.hidden = true; return; }
       case 'member-remove': {
