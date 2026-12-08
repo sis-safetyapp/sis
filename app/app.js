@@ -1308,7 +1308,7 @@ function renderBugs(d, toEnd) {
   const draft = $('#bugMsg') ? $('#bugMsg').value : '';
   const list = d.rows.map((m) => {
     const mine = m.created_by === S.user.id, u = m.image_path ? d.urls[m.image_path] : null;
-    const img = m.image_path ? (u ? `<a href="${esc(u)}" target="_blank" rel="noopener"><img class="bugimg" src="${esc(u)}" alt="Screenshot"></a>` : '<p class="small muted">Screenshot unavailable</p>') : '';
+    const img = m.image_path ? (u ? `<a href="${esc(u)}" target="_blank" rel="noopener"><img class="bugimg" src="${esc(u)}" data-k="${esc(m.image_path)}" alt="Screenshot"></a>` : '<p class="small muted">Screenshot unavailable</p>') : '';
     const act = mine ? `<button class="tiny" data-act="bug-del:${m.id}">Delete</button>` : S.admin ? `<button class="tiny" data-act="bug-del:${m.id}">Remove (moderator)</button>` : '';
     return `<div class="bub${mine ? ' me' : ''}"><div class="who">${esc(mine ? 'You' : m.author || 'Tester')} · ${ago(m.created_at)}</div>${img}${m.body ? `<p>${esc(m.body)}</p>` : ''}${act}</div>`;
   }).join('');
@@ -1638,8 +1638,12 @@ function chatToEndSoon() {
 function updateChatList(html, toEnd) {
   const el = $('#sheet .chat'); if (!el) return;
   const top = el.scrollTop, near = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+  // keep screenshots that are already loaded: a fresh signed URL would reload them and make the chat jump
+  const old = {}; el.querySelectorAll('img[data-k]').forEach((i) => { if (i.complete && i.naturalHeight) old[i.dataset.k] = i.closest('a') || i; });
   el.innerHTML = html;
-  el.scrollTop = toEnd && near ? el.scrollHeight : top;
+  el.querySelectorAll('img[data-k]').forEach((i) => { const o = old[i.dataset.k], a = i.closest('a'); if (!o) return; if (a && o.tagName === 'A') o.href = a.href; (a || i).replaceWith(o); });
+  // at (or near) the newest message, or after your own send or delete: stay at the newest message
+  if (toEnd || near) chatToEndSoon(); else el.scrollTop = top;
   const rb = $('#replyBar'); if (rb) rb.outerHTML = replyBarHTML();
 }
 function renderChat(msgs, toEnd) {
@@ -1923,7 +1927,7 @@ document.addEventListener('click', async (e) => {
         const m = (S.bugRows || []).find((x) => x.id === arg);
         const { error } = await sb.from('bug_messages').delete().eq('id', arg); if (error) return fail(error);
         if (m && m.image_path) sb.storage.from(BUG_BUCKET).remove([m.image_path]);
-        const d = await fetchBugs(); if (d) renderBugs(d); return;
+        const d = await fetchBugs(); if (d) renderBugs(d, true); return;
       }
       case 'home': if (needGroup()) return; if (!await updateMe({ status: 'home', walk_deadline: null, walk_to: null, ride_link: null, sos: false, place: null })) return; stopSharing(true); render(); toast("Home status saved to your circle", 'home'); return;
       case 'ok': if (!await updateMe({ walk_deadline: null, walk_to: null, ride_link: null })) return; render(); toast("OK status saved to your circle"); return;
@@ -2005,7 +2009,7 @@ document.addEventListener('click', async (e) => {
       }
       case 'chat-del': {
         const c = S.chat; const { error } = await sb.from(c.kind === 'dm' ? 'dm_messages' : 'event_messages').delete().eq('id', arg); if (error) return fail(error);
-        const msgs = await fetchChat(c); if (msgs) renderChat(msgs); return;
+        const msgs = await fetchChat(c); if (msgs) renderChat(msgs, true); return;
       }
       case 'hz-fold': { const bar = el.closest('.hzbar'); bar.classList.toggle('col'); ls.set('hzcol', bar.classList.contains('col') ? '1' : '0'); return; }
       case 'chat-menu': { const r = chatRows().find((x) => x.key === arg); if (r) chatMenuSheet(r); return; }
