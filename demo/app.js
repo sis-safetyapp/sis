@@ -1772,15 +1772,50 @@ function sosSheet() {
     <button class="btn safe block" data-act="sos-safe">${ic('check')}I'm safe now</button>`);
 }
 let callT;
+/* fake call ringtone: made with Web Audio, no sound file. The audio is unlocked on the tap
+   (iPhone plays sound only after a tap), then rings 5 s later. iPhone has no vibration for web apps,
+   and in silent mode the ring is muted, like a real call. */
+let ringT = null, ringVib = null, ringOut = null;
+function unlockAudio() {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const b = audioCtx.createBuffer(1, 1, 22050), src = audioCtx.createBufferSource(); src.buffer = b; src.connect(audioCtx.destination); src.start(0);
+  } catch (e) { /* sound unavailable */ }
+}
+function ringOnce() {
+  if (!audioCtx) return;
+  const ctx = audioCtx, t0 = ctx.currentTime + 0.05;
+  [[1319, 0], [988, 0.16], [1319, 0.32], [988, 0.48], [1319, 0.9], [988, 1.06], [1319, 1.22], [988, 1.38]].forEach(([f, t]) => {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'sine'; o.frequency.value = f; o.connect(g); g.connect(ctx.destination);
+    g.gain.setValueAtTime(0.0001, t0 + t); g.gain.exponentialRampToValueAtTime(0.3, t0 + t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + t + 0.15);
+    o.start(t0 + t); o.stop(t0 + t + 0.16);
+  });
+}
+function stopRing() {
+  clearInterval(ringT); clearInterval(ringVib); clearTimeout(ringOut); ringT = ringVib = ringOut = null;
+  try { navigator.vibrate && navigator.vibrate(0); } catch (e) { /* no vibration */ }
+}
+function startRing() {
+  stopRing();
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  ringOnce(); ringT = setInterval(ringOnce, 3000);
+  const vib = () => { try { navigator.vibrate && navigator.vibrate([800, 400, 800]); } catch (e) { /* no vibration */ } };
+  vib(); ringVib = setInterval(vib, 3000);
+  ringOut = setTimeout(stopRing, 30000); // like a missed call: stop ringing after 30 s
+}
 function fakeCall() {
+  unlockAudio();
   toast('Incoming call in 5 seconds. Put your phone away.', 'phone');
   setTimeout(() => {
     $('#callLayer').innerHTML = `<div class="call"><p style="opacity:.7">Incoming call…</p><div><span class="av">M</span><div class="who">Mom</div><p style="opacity:.7;margin-top:4px">mobile</p></div>
       <div class="acts"><button data-act="call-end"><span class="c" style="background:#e5484d">${ic('end')}</span>Decline</button><button data-act="call-accept"><span class="c" style="background:#30a46c">${ic('phone')}</span>Accept</button></div></div>`;
-    try { navigator.vibrate && navigator.vibrate([600, 400, 600, 400, 600]); } catch (e) { /* no vibration */ }
+    startRing();
   }, 5000);
 }
 function callAccept() {
+  stopRing();
   let s = 0;
   $('#callLayer').innerHTML = `<div class="call"><p style="opacity:.7" id="callT">00:00</p><div><span class="av">M</span><div class="who">Mom</div><p style="opacity:.8;margin-top:10px;max-width:260px">Hold the phone to your ear and say "I'm coming now".</p></div>
     <div class="acts"><button data-act="call-end"><span class="c" style="background:#e5484d">${ic('end')}</span>End call</button></div></div>`;
@@ -1944,7 +1979,7 @@ document.addEventListener('click', async (e) => {
       case 'safe-places': return safePlacesSheet();
       case 'fakecall': return fakeCall();
       case 'call-accept': return callAccept();
-      case 'call-end': clearInterval(callT); $('#callLayer').innerHTML = ''; return;
+      case 'call-end': stopRing(); clearInterval(callT); $('#callLayer').innerHTML = ''; return;
       case 'notify': if ('Notification' in window && Notification.permission === 'default') { const r = await Notification.requestPermission(); if (r === 'granted') await pushEnable(); toast(r === 'granted' ? 'Alerts are on' : 'Alerts stay off', r === 'granted' ? 'bell' : 'alert'); render(); } else if (!('Notification' in window)) toast('Add Sis to your home screen to get alerts', 'bell'); return;
       case 'arrived': if (needGroup()) return; return arrivedSheet();
       case 'arrived-go': { const place = $('#aPlace').value.trim() || 'Arrived safely', withLoc = $('#aLoc').checked; closeSheet(); let patch = { status: 'out', place, walk_deadline: null, walk_to: null, ride_link: null }; if (withLoc) { const p = await locateOnce(); if (p) patch = { ...patch, ...p, located_at: new Date().toISOString() }; else toast('Could not get your location', 'alert'); } await updateMe(patch); render(); toast('Your circle knows you arrived'); return; }
