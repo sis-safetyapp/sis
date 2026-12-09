@@ -975,7 +975,10 @@ function homeScreen() {
   </section>`;
 }
 
-function placeScore(p) { const r = p.reviews || []; if (!r.length) return null; const v = r.reduce((a, x) => a + (x.feel === 'safe' ? 1 : x.feel === 'mixed' ? 0.5 : 0), 0) / r.length; return Math.round((1 + 4 * v) * 10) / 10; }
+/* a woman's own 1-5 score; older notes without one count by how it felt (safe 5, mixed 3, unsafe 1) */
+function reviewScore(x) { return x.rating || (x.feel === 'safe' ? 5 : x.feel === 'mixed' ? 3 : 1); }
+const feelOf = (n) => (n >= 4 ? 'safe' : n === 3 ? 'mixed' : 'unsafe');
+function placeScore(p) { const r = p.reviews || []; if (!r.length) return null; return Math.round(r.reduce((a, x) => a + reviewScore(x), 0) / r.length * 10) / 10; }
 function placeLevel(s) { return s == null ? ['plain', 'No notes yet'] : s >= 4.5 ? ['safe', 'Felt safe'] : s >= 3.5 ? ['warn', 'Mostly safe'] : ['danger', 'Mixed reports']; }
 function tagCounts(p) { const g = {}, b = {}; for (const r of p.reviews || []) { (r.good || []).forEach((t) => g[t] = (g[t] || 0) + 1); (r.bad || []).forEach((t) => b[t] = (b[t] || 0) + 1); } return [g, b]; }
 function filteredPlaces() {
@@ -1399,7 +1402,9 @@ async function go(tab) {
 
 /* ---------------- data: places & sisterhood ---------------- */
 async function loadPlaces() {
-  const { data, error } = await sb.from('places').select('*, reviews(id, user_id, author, feel, good, bad, body, created_at)').order('created_at', { ascending: false }).limit(500);
+  let { data, error } = await sb.from('places').select('*, reviews(id, user_id, author, feel, rating, good, bad, body, created_at)').order('created_at', { ascending: false }).limit(500);
+  // until supabase/review-rating.sql has run there is no rating column: load without it
+  if (error && /rating/.test(error.message || '')) ({ data, error } = await sb.from('places').select('*, reviews(id, user_id, author, feel, good, bad, body, created_at)').order('created_at', { ascending: false }).limit(500));
   if (error) return fail(error);
   S.places = data || []; S.placesAt = Date.now();
   if (S.tab === 'places') { $('#placeList').innerHTML = placeListHTML(); updatePlacesMap(); }
@@ -1566,16 +1571,17 @@ function placeSheet(id) {
     <div class="row"><span class="score" style="color:var(--${k === 'plain' ? 'muted' : k});font-size:34px">${s == null ? '–' : s.toFixed(1)}</span><span><span class="pill ${k}">${lab}</span><br><span class="small muted">${reviews.length} safety notes from women</span></span></div>
     ${Object.keys(g).length + Object.keys(b).length ? `<div class="stack">${Object.entries(g).sort((a, c) => c[1] - a[1]).map(([t, n]) => `<div class="bar"><span>${esc(t)}</span><b>${n}</b><span class="track"><i style="width:${100 * n / max}%"></i></span></div>`).join('')}
     ${Object.entries(b).sort((a, c) => c[1] - a[1]).map(([t, n]) => `<div class="bar"><span>${esc(t)}</span><b>${n}</b><span class="track"><i class="neg" style="width:${100 * n / max}%"></i></span></div>`).join('')}</div>` : ''}
-    ${reviews.length ? `<h3>What women say</h3>${reviews.map((r) => `<div class="review"><div class="row" style="margin-bottom:6px">${avatar(r.author, 'sm')}<b class="grow">${esc(r.author)}</b><span class="pill ${r.feel === 'safe' ? 'safe' : r.feel === 'mixed' ? 'warn' : 'danger'}">${r.feel === 'safe' ? 'Felt safe' : r.feel === 'mixed' ? 'Mixed' : 'Felt unsafe'}</span></div>${r.body ? `<p class="small">${esc(r.body)}</p>` : ''}<p class="small muted" style="margin-top:4px">${ago(r.created_at)}</p></div>`).join('')}` : '<p class="muted small">No notes yet. Be the first.</p>'}
+    ${reviews.length ? `<h3>What women say</h3>${reviews.map((r) => `<div class="review"><div class="row" style="margin-bottom:6px">${avatar(r.author, 'sm')}<b class="grow">${esc(r.author)}</b><span class="pill ${reviewScore(r) >= 4 ? 'safe' : reviewScore(r) === 3 ? 'warn' : 'danger'}">${reviewScore(r)} / 5</span></div>${r.body ? `<p class="small">${esc(r.body)}</p>` : ''}<p class="small muted" style="margin-top:4px">${ago(r.created_at)}</p></div>`).join('')}` : '<p class="muted small">No notes yet. Be the first.</p>'}
     <a class="btn ghost" href="${mapsLink(p.lat, p.lng)}" target="_blank" rel="noopener">${ic('pin')}Open in maps</a>
     <button class="btn block" data-act="review:${p.id}">${ic('plus')}${mine ? 'Update my safety note' : 'Add my safety note'}</button>`);
 }
 function reviewSheet(id) {
   const p = S.places.find((x) => x.id === id); if (!p) return;
   const mine = (p.reviews || []).find((r) => r.user_id === S.user.id);
-  S.review = { id, feel: mine?.feel || null, good: new Set(mine?.good || []), bad: new Set(mine?.bad || []) };
-  openSheet(`${sheetHead(`How did ${esc(p.name)} feel?`)}
-    <div class="feel">${[['safe', '😌', 'Felt safe'], ['mixed', '😐', 'Mixed'], ['unsafe', '😟', 'Felt unsafe']].map(([v, e, l]) => `<button class="${S.review.feel === v ? 'on' : ''}" data-act="feel:${v}"><span class="e">${e}</span>${l}</button>`).join('')}</div>
+  S.review = { id, rating: mine ? reviewScore(mine) : null, good: new Set(mine?.good || []), bad: new Set(mine?.bad || []) };
+  openSheet(`${sheetHead(`How safe did ${esc(p.name)} feel?`)}
+    <div class="field"><div class="feel rate" role="group" aria-label="Your score from 1 to 5">${[1, 2, 3, 4, 5].map((n) => `<button class="${S.review.rating === n ? 'on' : ''}" data-act="rate:${n}" aria-label="${n} out of 5">${n}</button>`).join('')}</div>
+      <div class="row between small muted"><span>1 · felt unsafe</span><span>5 · felt very safe</span></div></div>
     <div class="field"><span class="lab">What was good</span><div class="pick">${GOOD_TAGS.map((t) => `<button class="${S.review.good.has(t) ? 'on' : ''}" data-act="rtag-good:${esc(t)}">${esc(t)}</button>`).join('')}</div></div>
     <div class="field"><span class="lab">What to watch out for</span><div class="pick">${BAD_TAGS.map((t) => `<button class="${S.review.bad.has(t) ? 'on' : ''}" data-act="rtag-bad:${esc(t)}">${esc(t)}</button>`).join('')}</div></div>
     <div class="field"><label for="rText">Anything else? (optional)</label><textarea id="rText" rows="3" maxlength="500" placeholder="e.g. Ask for the Angel Shot at the bar">${esc(mine?.body || '')}</textarea></div>
@@ -2180,11 +2186,14 @@ document.addEventListener('click', async (e) => {
         toast('Place added. Now add your safety note.', 'pin'); return reviewSheet(data.id);
       }
       case 'review': return reviewSheet(arg);
-      case 'feel': S.review.feel = arg; el.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === el)); return;
+      case 'rate': S.review.rating = +arg; el.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === el)); return;
       case 'rtag-good': case 'rtag-bad': { const set = a === 'rtag-good' ? S.review.good : S.review.bad; el.classList.toggle('on'); set.has(arg) ? set.delete(arg) : set.add(arg); return; }
       case 'review-save': {
-        if (!S.review.feel) return toast('Pick how it felt first', 'alert');
-        const { error } = await sb.from('reviews').upsert({ place_id: S.review.id, user_id: S.user.id, author: S.name, feel: S.review.feel, good: [...S.review.good], bad: [...S.review.bad], body: $('#rText').value.trim() || null }, { onConflict: 'place_id,user_id' });
+        if (!S.review.rating) return toast('Pick a score from 1 to 5 first', 'alert');
+        const row = { place_id: S.review.id, user_id: S.user.id, author: S.name, rating: S.review.rating, feel: feelOf(S.review.rating), good: [...S.review.good], bad: [...S.review.bad], body: $('#rText').value.trim() || null };
+        let { error } = await sb.from('reviews').upsert(row, { onConflict: 'place_id,user_id' });
+        // until supabase/review-rating.sql has run there is no rating column: save the note without it
+        if (error && /rating/.test(error.message || '')) { delete row.rating; ({ error } = await sb.from('reviews').upsert(row, { onConflict: 'place_id,user_id' })); }
         if (error) return fail(error);
         const id = S.review.id; await loadPlaces(); placeSheet(id); toast('Thank you. You just helped other women choose.', 'heart'); return;
       }
