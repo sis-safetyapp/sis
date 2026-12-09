@@ -438,7 +438,7 @@ body.night .btn.danger { background: #C23B45; color: #fff; }
 body.night .btn.safe { background: #2E8F69; color: #fff; }
 
 /* first-run tour */
-#tour{position:absolute;inset:0;z-index:1150}
+#tour{position:fixed;inset:0;z-index:1150}
 .tour-dim{position:absolute;inset:0;background:transparent}
 .tour-dim.on{background:rgba(18,14,34,.28)}
 .tour-ring{position:absolute;border-radius:18px;box-shadow:0 0 0 3px #fff,0 0 0 9999px rgba(18,14,34,.28);pointer-events:none}

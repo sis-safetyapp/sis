@@ -1286,7 +1286,7 @@ function meScreen() {
     <div class="list">
       <a class="item" href="../privacy/" target="_blank" rel="noopener"><span class="grow"><span class="t">Privacy policy</span><br><span class="s">What we keep and how to delete it</span></span></a>
       ${LIVE ? '<button class="item" data-act="invite-open"><span class="grow"><span class="t">Invite a sister</span><br><span class="s">Share a personal invite link</span></span></button>' : ''}
-      ${LIVE ? '<button class="item" data-act="bug-open"><span class="grow"><span class="t">Tester chat</span><br><span class="s">Report a bug and share a screenshot</span></span></button>' : ''}
+
       ${LIVE ? '<button class="item" data-act="tour-replay"><span class="grow"><span class="t">Show tips again</span><br><span class="s">Seven quick tips, about a minute</span></span></button>' : ''}
       ${LIVE ? '<button class="item" data-act="feedback"><span class="grow"><span class="t">Send feedback</span><br><span class="s">A short form, about 3 minutes</span></span></button>' : '<a class="item" href="https://tally.so/r/4a7DrO" target="_blank" rel="noopener"><span class="grow"><span class="t">Tell us what you think</span><br><span class="s">Short and optional, it helps us a lot</span></span></a>'}
       <a class="item" href="mailto:yoursis.app@gmail.com"><span class="grow"><span class="t">Contact us</span><br><span class="s">yoursis.app@gmail.com</span></span></a>
@@ -1743,16 +1743,16 @@ const TOUR = [
     p: ['Your location goes only to your <b>active circle</b>, and only while sharing is on.', 'With the Walk me home switch on, your location is shared until you tap <b>I’m home</b>. SOS always shares it. When you tap I’m home, your location is deleted.'] },
   { tab: 'sisterhood', seg: 'chats', sel: '[data-act="dm-new"]', t: 'Message a sister privately',
     p: ['Tap <b>New chat</b> and pick someone from your circle, or find a sister by name.', 'In an event chat, hold someone’s message and tap <b>Message</b>.', 'Swipe a chat to the left to pin, archive or delete it.'] },
-  { tab: 'me', sel: '[data-act="bug-open"]', t: 'Tester chat',
-    p: ['Something broken or confusing? Tell us here and tap <b>+</b> to add a screenshot.', 'Swipe a message to the left to reply. Hold it to reply, edit or delete.'] },
+  { tab: 'sisterhood', seg: 'chats', sel: '.cmain[data-act="bug-open"]', t: 'Tester chat',
+    p: ['It is always at the top of your chats. Something broken or confusing? Tell us here and tap <b>+</b> to add a screenshot.', 'Swipe a message to the left to reply. Hold it to reply, edit or delete.'] },
   { tab: 'home', sel: '#sos', t: 'Hold SOS for 2 seconds',
     p: ['Your active circle gets an alert and sees where you are. Then you can call 112 or start a fake call.', '<b>Walking home?</b> Tap Walk me home and set a time. Tap I’m home when you arrive, or your circle gets an alert.'] },
-  { tab: 'me', sel: '[data-act="feedback"]', t: 'Tell us how it went', btn: ['Open the form', 'tour-feedback'], back: 'Later',
-    p: ['A short form, about 3 minutes: your phone, setup, alerts, what you loved and what got in the way.', 'You find it in <b>Me → Send feedback</b> and pinned at the top of the Tester chat. Thank you for testing with us, sis.'] },
+  { tab: 'me', sel: '[data-act="feedback"]', t: 'Tell us how it went', done: true,
+    p: ['After a few days with sis., fill in a short form, about 3 minutes: your phone, setup, alerts, what you loved and what got in the way.', 'You find it in <b>Me → Send feedback</b> and pinned at the top of the Tester chat. Thank you for testing with us, sis.'] },
 ];
 function tourBox() {
   let box = $('#tour'); if (box) return box;
-  box = document.createElement('div'); box.id = 'tour'; ($('#phone') || document.body).appendChild(box); return box;
+  box = document.createElement('div'); box.id = 'tour'; document.body.appendChild(box); return box;
 }
 function tourWelcome() {
   closeSheet();
@@ -1770,12 +1770,19 @@ async function tourShow(i) {
   if (S.tab !== st.tab) await go(st.tab); else if (st.seg) render();
   const els = [...document.querySelectorAll(st.sel)];
   let el = st.pick ? st.pick(els) : els[0];
-  if (el) { el = el.closest('.item') || el; el.scrollIntoView({ block: 'center' }); }
-  setTimeout(() => { if (S.tour === i) tourPaint(i, el); }, 300);
+  window.scrollTo(0, 0);
+  if (el) {
+    el = el.closest('.item') || el;
+    // scroll the app's own list, never the page: scrolling the page moves the whole app on iPhone
+    const box = el.closest('#main'), sh = el.closest('.sheet');
+    const sc = box || sh;
+    if (sc) { const a = el.getBoundingClientRect(), b = sc.getBoundingClientRect(); sc.scrollTop += a.top - b.top - (b.height - a.height) / 2; }
+  }
+  setTimeout(() => { if (S.tour === i) { window.scrollTo(0, 0); tourPaint(i, el); } }, 350);
 }
 function tourPaint(i, el) {
   const st = TOUR[i], n = TOUR.length, box = tourBox();
-  const ph = box.parentNode.getBoundingClientRect(), H = ph.height;
+  const ph = { left: 0, top: 0 }, H = window.innerHeight;
   const r0 = el && el.isConnected ? el.getBoundingClientRect() : null;
   const r = r0 && r0.height ? { left: r0.left - ph.left, top: r0.top - ph.top, width: r0.width, height: r0.height } : null;
   let pos = 'top:50%;transform:translateY(-50%)';
@@ -1786,10 +1793,10 @@ function tourPaint(i, el) {
   const ring = r ? `<div class="tour-ring" style="left:${Math.round(r.left - 5)}px;top:${Math.round(r.top - 5)}px;width:${Math.round(r.width + 10)}px;height:${Math.round(r.height + 10)}px"></div>` : '';
   box.innerHTML = `<div class="tour-dim${r ? '' : ' on'}"></div>${ring}<div class="tour-card" role="dialog" aria-label="Tip ${i + 1} of ${n}" style="${pos}">
     <span class="tour-n">${i + 1} of ${n}</span><h2>${st.t}</h2>${st.p.map((x) => `<p>${x}</p>`).join('')}
-    <div class="row between"><button class="btn ghost sm" data-act="tour-skip">${st.back || 'Skip tour'}</button><button class="btn sm" data-act="${st.btn ? st.btn[1] : 'tour-next'}">${st.btn ? st.btn[0] : 'Next'}</button></div>
+    ${st.done ? '<button class="btn block" data-act="tour-skip">Done</button>' : `<div class="row between"><button class="btn ghost sm" data-act="tour-skip">Skip tour</button><button class="btn sm" data-act="${st.btn ? st.btn[1] : 'tour-next'}">${st.btn ? st.btn[0] : 'Next'}</button></div>`}
     ${st.alt ? `<button class="link" style="align-self:center" data-act="tour-next">${st.alt}</button>` : ''}</div>`;
 }
-function tourEnd() { S.tour = null; ls.set('tour1', '1'); const b = $('#tour'); if (b) b.remove(); }
+function tourEnd() { S.tour = null; ls.set('tour1', '1'); const b = $('#tour'); if (b) b.remove(); window.scrollTo(0, 0); }
 function maybeTour() { if (LIVE && S.user && !ls.get('tour1') && !$('#tour')) tourWelcome(); }
 /* ---------------- tester feedback (live app only) ---------------- */
 function feedbackSheet() {
@@ -2034,9 +2041,13 @@ function newChatSheet() {
 })();
 
 /* ---------------- actions ---------------- */
+/* a send runs once: a quick double tap, or Enter plus a tap, must not post the same message twice */
+const SEND_ACTS = new Set(['chat-send', 'bug-send', 'reply-send', 'fb-send']), sendBusy = new Set();
 document.addEventListener('click', async (e) => {
   const el = e.target.closest('[data-act]'); if (!el) return;
   const [a, arg] = el.dataset.act.split(/:(.*)/s);
+  const lock = SEND_ACTS.has(a) ? a : null;
+  if (lock) { if (sendBusy.has(lock)) return; sendBusy.add(lock); }
   try {
     switch (a) {
       case 'welcome': return doWelcome();
@@ -2307,7 +2318,6 @@ document.addEventListener('click', async (e) => {
       case 'tour-next': return tourShow((S.tour ?? -1) + 1);
       case 'tour-skip': return tourEnd();
       case 'tour-replay': return tourWelcome();
-      case 'tour-feedback': tourEnd(); return feedbackSheet();
       case 'tour-notify': {
         if ('Notification' in window && Notification.permission === 'default') { const r = await Notification.requestPermission(); if (r === 'granted') await pushEnable(); toast(r === 'granted' ? 'Alerts are on' : 'Alerts stay off', 'bell'); }
         else if ('Notification' in window && Notification.permission === 'granted') toast('Alerts are already on', 'bell');
@@ -2367,7 +2377,7 @@ document.addEventListener('click', async (e) => {
         location.reload(); return;
       }
     }
-  } catch (err) { fail(err); }
+  } catch (err) { fail(err); } finally { if (lock) sendBusy.delete(lock); }
 });
 
 /* ---------------- ticking: timers, overdue checks, auto mode ---------------- */
