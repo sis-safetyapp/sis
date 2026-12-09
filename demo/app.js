@@ -436,7 +436,10 @@ async function appInviteSheet() {
   const { data, error } = await sb.rpc('my_invites');
   if (error) { closeSheet(); return fail(error); }
   const rows = data || [];
-  const left = Math.max(0, 3 - rows.length);
+  // Each person's limit comes from the database (my_invite_limit); 3 if it isn't set up yet.
+  const lim = await sb.rpc('my_invite_limit');
+  const max = !lim.error && Number.isFinite(lim.data) ? lim.data : 3;
+  const left = Math.max(0, max - rows.length);
   const list = rows.map((r) => `<div class="item"><span class="grow"><span class="t">${esc(r.code)}</span><br><span class="s">${r.used ? 'She joined' : 'Waiting for her'}</span></span>${r.used ? `<span class="pill safe">${ic('check')}Joined</span>` : `<button class="btn sm" data-act="invite-share:${esc(r.code)}">Share</button>`}</div>`).join('');
   openSheet(`${sheetHead('Invite a sister')}
     <p class="small muted">sis. is a private test. Each invite is for one woman you trust. You can still create ${left} invite${left === 1 ? '' : 's'}.</p>
@@ -1284,7 +1287,7 @@ function meScreen() {
       <button class="item" data-act="toggle-auto"><span class="grow"><span class="t">Dark theme at sunset</span><br><span class="s">Switches on by itself after dark</span></span><span class="toggle ${S.auto ? 'on' : ''}" role="switch" aria-checked="${S.auto}"></span></button>
       <div class="item"><span class="grow"><span class="t">Theme</span><br><span class="s">${S.auto ? 'Following sunset' : S.mode === 'night' ? 'Dark, set by you' : 'Light, set by you'}</span></span><span class="row"><button class="btn ghost sm" data-act="mode:day">Light</button><button class="btn ghost sm" data-act="mode:night">Dark</button></span></div>
       <div class="item"><span class="grow"><span class="t">Home</span><br><span class="s">${getHome() ? 'Saved on this phone only' : 'Suggests your walking time. Stays on this phone.'}</span></span><span class="row"><button class="btn ghost sm" data-act="home-here">I'm here</button><button class="btn ghost sm" data-act="home-pick">On map</button>${getHome() ? '<button class="btn ghost sm" data-act="home-clear">Clear</button>' : ''}</span></div>
-      <button class="item" data-act="notify"><span class="grow"><span class="t">Alerts</span><br><span class="s">${notif === 'granted' ? 'On. You get a notification while Sis is open.' : notif === 'denied' ? 'Blocked in browser settings.' : notif === 'unsupported' ? 'Not supported in this browser. Add Sis to your home screen.' : 'Tap to turn on.'}</span></span>${notif === 'granted' ? `<span class="pill safe">${ic('check')}On</span>` : ''}</button>
+      <button class="item" data-act="notify"><span class="grow"><span class="t">Alerts</span><br><span class="s">${notif === 'granted' ? (S.pushOk ? 'On. Tap to check again.' : 'On while sis. is open. Tap to try again.') : notif === 'denied' ? 'Blocked in browser settings.' : notif === 'unsupported' ? 'Not supported in this browser. Add Sis to your home screen.' : 'Tap to turn on.'}</span></span>${notif === 'granted' ? `<span class="pill safe">${ic('check')}On</span>` : ''}</button>
     </div></div>
     <div class="list">
       <a class="item" href="../privacy/" target="_blank" rel="noopener"><span class="grow"><span class="t">Privacy policy</span><br><span class="s">What we keep and how to delete it</span></span></a>
@@ -1355,7 +1358,7 @@ function applyMode() {
 function render() {
   if (!S.user) return;
   applyMode(); destroyMaps();
-  if (!S.pushTried) { S.pushTried = true; pushEnable(); }
+  if (!S.pushTried) { S.pushTried = true; pushEnable().then((ok) => { if (ok !== S.pushOk) { S.pushOk = ok; if (S.tab === 'me') render(); } }); }
   if (S.mode === 'night' && shareRule('night') && S.gid && S.watchId == null && !S.nightShared) { S.nightShared = true; startSharing(true); }
   const m = $('#main');
   document.body.classList.toggle('homefull', S.tab === 'home');
@@ -2165,7 +2168,9 @@ document.addEventListener('click', async (e) => {
       case 'fakecall': return fakeCall();
       case 'call-accept': return callAccept();
       case 'call-end': stopRing(); clearInterval(callT); $('#callLayer').innerHTML = ''; return;
-      case 'notify': if ('Notification' in window && Notification.permission === 'default') { const r = await Notification.requestPermission(); if (r === 'granted') await pushEnable(); toast(r === 'granted' ? 'Alerts are on' : 'Alerts stay off', r === 'granted' ? 'bell' : 'alert'); render(); } else if (!('Notification' in window)) toast('Add Sis to your home screen to get alerts', 'bell'); return;
+      case 'notify': if ('Notification' in window && Notification.permission === 'default') { const r = await Notification.requestPermission(); if (r === 'granted') await pushEnable(); toast(r === 'granted' ? 'Alerts are on' : 'Alerts stay off', r === 'granted' ? 'bell' : 'alert'); render(); } else if (!('Notification' in window)) toast('Add Sis to your home screen to get alerts', 'bell');
+        else if (Notification.permission === 'granted') { S.pushOk = await pushEnable(); toast(S.pushOk ? 'This phone is set up for alerts' : 'Could not set up alerts on this phone', S.pushOk ? 'bell' : 'alert'); render(); }
+        return;
       case 'arrived': if (needGroup()) return; return arrivedSheet();
       case 'arrived-go': { const place = $('#aPlace').value.trim() || 'Arrived safely', withLoc = $('#aLoc').checked; closeSheet(); let patch = { status: 'out', place, walk_deadline: null, walk_to: null, ride_link: null }; if (withLoc) { const p = await locateOnce(); if (p) patch = { ...patch, ...p, located_at: new Date().toISOString() }; else toast('Could not get your location', 'alert'); } await updateMe(patch); render(); toast('Your circle knows you arrived'); return; }
       case 'date': if (needGroup()) return; return dateSheet();
