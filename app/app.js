@@ -502,6 +502,7 @@ async function afterAuth(user) {
   if (join) await joinGroup(join);
   $('#tabs').hidden = false;
   render();
+  setTimeout(maybeTour, 900);
   const me = myRow();
   if (me && me.sharing) startSharing(true);
   setInterval(tick, 1000);
@@ -1138,7 +1139,7 @@ function chatRowHTML(r) {
   const tester = r.kind === 'tester', n = tester ? 0 : 3;
   const acts = tester ? '' : `<div class="cacts"><button class="ca pin" data-act="chat-pin:${r.key}">${r.pinned ? 'Unpin' : 'Pin'}</button><button class="ca arch" data-act="chat-arch:${r.key}">${r.archived ? 'Unarchive' : 'Archive'}</button><button class="ca del" data-act="chat-del-ask:${r.key}">Delete</button></div>`;
   return `<div class="crow" style="--w:${n * 72}px">${acts}
-    <div class="cmain card ev${r.unread ? ' unr' : ''}" data-act="${r.act}" role="button" tabindex="0">${r.av}<div class="grow stack"><div class="row between"><h3>${esc(r.name)}</h3><span class="small muted">${r.pinned ? PINSVG + ' ' : ''}${r.when}</span></div><div class="row between"><p class="small muted cprev">${esc(r.preview)}</p>${r.unread ? '<span class="dot"></span>' : ''}</div></div>${tester ? '' : '<button class="more" data-act="chat-menu:' + r.key + '" aria-label="Chat options">&middot;&middot;&middot;</button>'}</div></div>`;
+    <div class="cmain card ev${r.unread ? ' unr' : ''}" data-act="${r.act}" role="button" tabindex="0">${r.av}<div class="grow stack"><div class="row between"><h3>${esc(r.name)}</h3><span class="small muted">${r.pinned ? PINSVG + ' ' : ''}${r.when}</span></div><div class="row between"><p class="small muted cprev">${esc(r.preview)}</p>${r.unread ? '<span class="dot"></span>' : ''}</div></div></div></div>`;
 }
 (function () {
   let row = null, x0 = 0, y0 = 0, dx = 0, lock = '', tapAct = '', t0 = 0;
@@ -1286,6 +1287,7 @@ function meScreen() {
       <a class="item" href="../privacy/" target="_blank" rel="noopener"><span class="grow"><span class="t">Privacy policy</span><br><span class="s">What we keep and how to delete it</span></span></a>
       ${LIVE ? '<button class="item" data-act="invite-open"><span class="grow"><span class="t">Invite a sister</span><br><span class="s">Share a personal invite link</span></span></button>' : ''}
       ${LIVE ? '<button class="item" data-act="bug-open"><span class="grow"><span class="t">Tester chat</span><br><span class="s">Report a bug and share a screenshot</span></span></button>' : ''}
+      ${LIVE ? '<button class="item" data-act="tour-replay"><span class="grow"><span class="t">Show tips again</span><br><span class="s">Seven quick tips, about a minute</span></span></button>' : ''}
       ${LIVE ? '<button class="item" data-act="feedback"><span class="grow"><span class="t">Send feedback</span><br><span class="s">A short form, about 3 minutes</span></span></button>' : '<a class="item" href="https://tally.so/r/4a7DrO" target="_blank" rel="noopener"><span class="grow"><span class="t">Tell us what you think</span><br><span class="s">Short and optional, it helps us a lot</span></span></a>'}
       <a class="item" href="mailto:yoursis.app@gmail.com"><span class="grow"><span class="t">Contact us</span><br><span class="s">yoursis.app@gmail.com</span></span></a>
     </div>
@@ -1316,7 +1318,8 @@ function renderBugs(d, toEnd) {
     const act = `<button class="tiny" data-act="reply-to:${m.id}" data-who="${esc(name(m))}">Reply</button>` + (mine ? `<button class="tiny" data-act="bug-del:${m.id}">Delete</button>` : S.admin ? `<button class="tiny" data-act="bug-del:${m.id}">Remove (moderator)</button>` : '');
     return `<div class="bub${mine ? ' me' : ''}"><div class="who">${esc(name(m))} · ${ago(m.created_at)}</div>${q}${img}${m.body ? `<p>${esc(m.body)}</p>` : ''}${act}</div>`;
   }).join('');
-  const body = '<p class="small muted chatnote">Found a bug or something confusing? Tell us and add a screenshot. Every tester and the team can see this chat, so please hide anything private.</p>' + (list || '<p class="small muted" style="text-align:center">Nothing yet. Be the first.</p>');
+  const pin = LIVE ? `<div class="pinfb"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M16 3l5 5-2 1-3 3 1 5-1 1-4-4-5 5-1-1 5-5-4-4 1-1 5 1 3-3z"/></svg><span class="grow"><b>Tell us how it went</b><br><span class="small muted">Pinned · a short form, about 3 minutes</span></span><button class="btn sm" data-act="feedback">Open form</button></div>` : '';
+  const body = pin + '<p class="small muted chatnote">Found a bug or something confusing? Tell us and add a screenshot. Every tester and the team can see this chat, so please hide anything private.</p>' + (list || '<p class="small muted" style="text-align:center">Nothing yet. Be the first.</p>');
   const live = S.chatShown === 'bugs' && $('#sheet').classList.contains('on') && !!$('#bugMsg');
   if (live) updateChatList(body, toEnd); else openSheet(`${chatHead('Tester chat', 'Report a bug, add a screenshot')}
     <div class="chat">${body}</div>
@@ -1730,6 +1733,64 @@ function profileSheet() {
     <div class="field"><label for="ePhone">Phone (optional)</label><input id="ePhone" type="tel" maxlength="30" value="${esc(S.phone)}"></div>
     <button class="btn block" data-act="profile-save">Save</button>`);
 }
+/* ---------------- first-run tour: short tips that point at the real buttons ---------------- */
+const TOUR = [
+  { tab: 'me', sel: '[data-act^="circle-open:"]', pick: (els) => els.find((e) => /beta testers/i.test(e.textContent)) || els[0], t: 'Tap a circle to open it',
+    p: ['See who is in it and how they are: out, on the way or home. Invite sisters with a link.', '<b>Active</b> is the circle that gets your shared location and SOS. You are already in <b>Beta testers</b> with everyone in the test.'] },
+  { tab: 'me', sel: '[data-act="notify"]', t: 'Turn on alerts', btn: ['Turn on alerts', 'tour-notify'], alt: 'Not now',
+    p: ['So you know when a sister sends SOS, needs you, or writes to you.', '<b>On iPhone</b> alerts work only from the Home Screen: Share → Add to Home Screen, then open sis. from there.'] },
+  { tab: 'me', sel: '[data-act="share"]', t: 'You choose who sees where you are',
+    p: ['Your location goes only to your <b>active circle</b>, and only while sharing is on.', 'With the Walk me home switch on, your location is shared until you tap <b>I’m home</b>. SOS always shares it. When you tap I’m home, your location is deleted.'] },
+  { tab: 'sisterhood', seg: 'chats', sel: '[data-act="dm-new"]', t: 'Message a sister privately',
+    p: ['Tap <b>New chat</b> and pick someone from your circle, or find a sister by name.', 'In an event chat, hold someone’s message and tap <b>Message</b>.', 'Swipe a chat to the left to pin, archive or delete it.'] },
+  { tab: 'me', sel: '[data-act="bug-open"]', t: 'Tester chat',
+    p: ['Something broken or confusing? Tell us here and tap <b>+</b> to add a screenshot.', 'Swipe a message to the left to reply. Hold it to reply, edit or delete.'] },
+  { tab: 'home', sel: '#sos', t: 'Hold SOS for 2 seconds',
+    p: ['Your active circle gets an alert and sees where you are. Then you can call 112 or start a fake call.', '<b>Walking home?</b> Tap Walk me home and set a time. Tap I’m home when you arrive, or your circle gets an alert.'] },
+  { tab: 'me', sel: '[data-act="feedback"]', t: 'Tell us how it went', btn: ['Open the form', 'tour-feedback'], back: 'Later',
+    p: ['A short form, about 3 minutes: your phone, setup, alerts, what you loved and what got in the way.', 'You find it in <b>Me → Send feedback</b> and pinned at the top of the Tester chat. Thank you for testing with us, sis.'] },
+];
+function tourBox() {
+  let box = $('#tour'); if (box) return box;
+  box = document.createElement('div'); box.id = 'tour'; ($('#phone') || document.body).appendChild(box); return box;
+}
+function tourWelcome() {
+  closeSheet();
+  const row = (t) => `<li>${ic('check')}<span>${t}</span></li>`;
+  tourBox().innerHTML = `<div class="tour-dim on"></div><div class="tour-card" role="dialog" aria-label="Welcome tour" style="bottom:16px">
+    <span class="tour-n">New in sis.</span><h2>Hey sis, let us show you around</h2>
+    <p>Seven quick tips, about a minute. You can see them again any time in Me.</p>
+    <ul class="tour-list">${['Your circle: Beta testers', 'Alerts, so your sisters reach you', 'Sharing your location', 'Starting a chat', 'Tester chat', 'SOS and Walk me home', 'The feedback form'].map(row).join('')}</ul>
+    <div class="row"><button class="btn ghost" style="flex:1" data-act="tour-skip">Later</button><button class="btn" style="flex:2" data-act="tour-go">Show me</button></div></div>`;
+}
+async function tourShow(i) {
+  const st = TOUR[i]; if (!st) return tourEnd();
+  S.tour = i; closeSheet();
+  if (st.seg) S.seg = st.seg;
+  if (S.tab !== st.tab) await go(st.tab); else if (st.seg) render();
+  const els = [...document.querySelectorAll(st.sel)];
+  let el = st.pick ? st.pick(els) : els[0];
+  if (el) { el = el.closest('.item') || el; el.scrollIntoView({ block: 'center' }); }
+  setTimeout(() => { if (S.tour === i) tourPaint(i, el); }, 300);
+}
+function tourPaint(i, el) {
+  const st = TOUR[i], n = TOUR.length, box = tourBox();
+  const ph = box.parentNode.getBoundingClientRect(), H = ph.height;
+  const r0 = el && el.isConnected ? el.getBoundingClientRect() : null;
+  const r = r0 && r0.height ? { left: r0.left - ph.left, top: r0.top - ph.top, width: r0.width, height: r0.height } : null;
+  let pos = 'top:50%;transform:translateY(-50%)';
+  if (r) {
+    const below = r.top + r.height / 2 < H / 2;
+    pos = below ? `top:${Math.round(r.top + r.height + 18)}px;max-height:${Math.round(H - r.top - r.height - 34)}px` : `bottom:${Math.round(H - r.top + 18)}px;max-height:${Math.round(r.top - 34)}px`;
+  }
+  const ring = r ? `<div class="tour-ring" style="left:${Math.round(r.left - 5)}px;top:${Math.round(r.top - 5)}px;width:${Math.round(r.width + 10)}px;height:${Math.round(r.height + 10)}px"></div>` : '';
+  box.innerHTML = `<div class="tour-dim${r ? '' : ' on'}"></div>${ring}<div class="tour-card" role="dialog" aria-label="Tip ${i + 1} of ${n}" style="${pos}">
+    <span class="tour-n">${i + 1} of ${n}</span><h2>${st.t}</h2>${st.p.map((x) => `<p>${x}</p>`).join('')}
+    <div class="row between"><button class="btn ghost sm" data-act="tour-skip">${st.back || 'Skip tour'}</button><button class="btn sm" data-act="${st.btn ? st.btn[1] : 'tour-next'}">${st.btn ? st.btn[0] : 'Next'}</button></div>
+    ${st.alt ? `<button class="link" style="align-self:center" data-act="tour-next">${st.alt}</button>` : ''}</div>`;
+}
+function tourEnd() { S.tour = null; ls.set('tour1', '1'); const b = $('#tour'); if (b) b.remove(); }
+function maybeTour() { if (LIVE && S.user && !ls.get('tour1') && !$('#tour')) tourWelcome(); }
 /* ---------------- tester feedback (live app only) ---------------- */
 function feedbackSheet() {
   const pk = (id, opts, act = 'pick-one') => `<div class="pick" id="${id}" style="flex-wrap:wrap">${opts.map(([v, t]) => `<button data-act="${act}" data-v="${v}">${t}</button>`).join('')}</div>`;
@@ -2242,6 +2303,17 @@ document.addEventListener('click', async (e) => {
         await sb.rpc('join_event', { p_event: data.id, p_name: S.name }); closeSheet(); await loadSisterhood(); toast('Plan created', 'users'); return;
       }
       case 'feedback': return feedbackSheet();
+      case 'tour-go': return tourShow(0);
+      case 'tour-next': return tourShow((S.tour ?? -1) + 1);
+      case 'tour-skip': return tourEnd();
+      case 'tour-replay': return tourWelcome();
+      case 'tour-feedback': tourEnd(); return feedbackSheet();
+      case 'tour-notify': {
+        if ('Notification' in window && Notification.permission === 'default') { const r = await Notification.requestPermission(); if (r === 'granted') await pushEnable(); toast(r === 'granted' ? 'Alerts are on' : 'Alerts stay off', 'bell'); }
+        else if ('Notification' in window && Notification.permission === 'granted') toast('Alerts are already on', 'bell');
+        else toast('Alerts need sis. on your Home Screen (iPhone) or allowed in browser settings', 'bell');
+        return tourShow((S.tour ?? -1) + 1);
+      }
       case 'fb-multi': el.classList.toggle('on'); return;
       case 'fb-send': {
         const fb = { device: picked('#fbDevice') || null, setup: picked('#fbSetup') || null, alerts: picked('#fbAlerts') || null, tried: [...document.querySelectorAll('#fbTried .on')].map((b) => b.dataset.v), ease: picked('#fbEase') ? parseInt(picked('#fbEase'), 10) : null, liked: $('#fbLiked').value.trim() || null, issues: $('#fbIssues').value.trim() || null, use_often: picked('#fbUse') || null, would_pay: picked('#fbPay') || null };
