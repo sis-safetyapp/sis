@@ -25,9 +25,21 @@ const P = {
   globe:'<circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',
   lock:'<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
   link:'<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+  instagram:'<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".6"/>',
+  threads:'<path d="M16 11.5c0-3-1.8-4.5-4.2-4.5S8 8.7 8 12s1.6 5 4 5 4-1.6 4-5.5V12c0 2 .8 3 2 3s2-1.4 2-3.5C20 6.8 16.6 3.5 12 3.5S3.5 7 3.5 12s3.6 8.5 8.5 8.5c2 0 3.6-.5 5-1.5"/>',
+  tiktok:'<path d="M14 3v11.5a3.5 3.5 0 1 1-3.5-3.5"/><path d="M14 3c.5 2.6 2.4 4.3 5 4.5"/>',
+  facebook:'<path d="M15 3h-2a4 4 0 0 0-4 4v14"/><path d="M6 11h9"/>',
+  linkedin:'<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 10v7M8 7v.01M12 17v-7M12 13.5a2.5 2.5 0 0 1 5 0V17"/>',
   locate:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="8"/>',
   end:'<path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91"/><line x1="23" y1="1" x2="1" y2="23"/>'
 };
+const SOCIAL = [
+  { k: 'instagram', n: 'Instagram', u: 'https://www.instagram.com/yoursis.app/' },
+  { k: 'threads', n: 'Threads', u: 'https://www.threads.net/@yoursis.app' },
+  { k: 'tiktok', n: 'TikTok', u: 'https://www.tiktok.com/@yoursis.app' },
+  { k: 'facebook', n: 'Facebook', u: 'https://www.facebook.com/profile.php?id=61597210627214' },
+  { k: 'linkedin', n: 'LinkedIn', u: 'https://www.linkedin.com/company/145590052/' },
+];
 const ic = (n) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
 const LOGO = (w = 34, h = 24) => `<svg viewBox="0 0 34 24" width="${w}" height="${h}" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="var(--accent)"/><circle cx="22" cy="12" r="10" fill="var(--green)" opacity=".88"/></svg>`;
 const $ = (s) => document.querySelector(s);
@@ -1296,6 +1308,7 @@ function meScreen() {
       ${LIVE ? '<button class="item" data-act="tour-replay"><span class="grow"><span class="t">Show tips again</span><br><span class="s">Seven quick tips, about a minute</span></span></button>' : ''}
       ${LIVE ? '<button class="item" data-act="feedback"><span class="grow"><span class="t">Send feedback</span><br><span class="s">A short form, about 3 minutes</span></span></button>' : '<a class="item" href="https://tally.so/r/4a7DrO" target="_blank" rel="noopener"><span class="grow"><span class="t">Tell us what you think</span><br><span class="s">Short and optional, it helps us a lot</span></span></a>'}
       <a class="item" href="mailto:yoursis.app@gmail.com"><span class="grow"><span class="t">Contact us</span><br><span class="s">yoursis.app@gmail.com</span></span></a>
+      <div class="item"><span class="grow"><span class="t">Follow sis.</span><br><span class="s">@yoursis.app</span></span><span class="row soc">${SOCIAL.map((x) => `<a href="${x.u}" target="_blank" rel="noopener" aria-label="sis. on ${x.n}">${ic(x.k)}</a>`).join('')}</span></div>
     </div>
     ${LIVE ? '<button class="btn ghost block" data-act="signout">Sign out on this device</button><button class="btn ghost block" data-act="delete-account">Delete my account and data</button>' : ''}
   </section>`;

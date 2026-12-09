@@ -162,6 +162,10 @@ details p { padding: 0 22px 20px; color: var(--muted); }
 .site-footer { padding: 40px 0 110px; border-top: 1px solid rgba(255,255,255,.06); color: var(--muted); }
 .footer-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
 .disclaimer { margin-top: 24px; font-size: 13px; }
+.social { display: flex; gap: 10px; }
+.social a { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 999px; color: var(--lilac); background: var(--night-2); border: 1px solid var(--line); transition: color .2s, border-color .2s, background .2s; }
+.social a:hover { color: var(--ink); border-color: var(--accent-2); background: var(--night-3); }
+.social svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 .sticky-cta { display: none; }
 
