@@ -383,10 +383,9 @@ body.night .hzwalk{color:#1B1535}
 #banners:empty,#sosOver:empty{display:none}
 /* an alert gets the full width; the map buttons move down out of its way */
 .hzmap:has(#banners:not(:empty)) .hzbar,.hzmap:has(#banners:not(:empty)) .hzloc{top:auto;bottom:86px}
-.banner{background:#C92F4A;border:0;color:#fff;padding:12px 14px;gap:8px;box-shadow:0 10px 28px rgba(80,10,30,.35)}
-.banner.late{background:#7A520C;border:0;color:#fff}
-.banner .btn.white{background:#fff;color:#A3203A}
-.banner.late .btn.white{color:#7A520C}
+.banner{background:rgba(142,44,78,.58);border:1px solid #FF6B8A;color:#fff;padding:12px 14px;gap:8px;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+.banner.late{background:rgba(110,72,12,.6);border:1px solid var(--warn);color:#fff}
+.banner .btn.white{background:rgba(255,255,255,.9);color:#7a2342}
 .banner .bx{font-size:22px;line-height:1;color:#fff;padding:0 4px;opacity:.9}
 #sosOver{position:absolute;left:10px;right:10px;bottom:78px;z-index:600}
 .sosover{background:rgba(96,28,58,.6);border:1px solid #FF6B8A;border-radius:18px;padding:10px;color:#fff;display:flex;flex-direction:column;gap:8px;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
@@ -454,3 +453,10 @@ body.night .btn.safe { background: #2E8F69; color: #fff; }
 .tour-list svg{width:16px;height:16px;color:var(--accent);flex:none}
 .pinfb{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:10px 12px;color:var(--accent);flex-shrink:0}
 .pinfb b{color:var(--ink)}
+
+/* on a phone: no lilac frame color behind the status bar, a solid logo pill, a slimmer tab bar */
+@media (max-width:520px){
+  body{background:var(--bg)}
+  nav.tabs{padding-top:6px;padding-bottom:calc(2px + env(safe-area-inset-bottom,0px))}
+}
+body.homefull .top{background:var(--surface);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:0 2px 10px rgba(30,20,60,.14)}
