@@ -1745,7 +1745,7 @@ const TOUR = [
     p: ['Tap <b>New chat</b> and pick someone from your circle, or find a sister by name.', 'In an event chat, hold someone’s message and tap <b>Message</b>.', 'Swipe a chat to the left to pin, archive or delete it.'] },
   { tab: 'sisterhood', seg: 'chats', sel: '.cmain[data-act="bug-open"]', t: 'Tester chat',
     p: ['It is always at the top of your chats. Something broken or confusing? Tell us here and tap <b>+</b> to add a screenshot.', 'Swipe a message to the left to reply. Hold it to reply, edit or delete.'] },
-  { tab: 'home', sel: '#sos', t: 'Hold SOS for 2 seconds',
+  { tab: 'home', sel: '#sos .sos-core', t: 'Hold SOS for 2 seconds',
     p: ['Your active circle gets an alert and sees where you are. Then you can call 112 or start a fake call.', '<b>Walking home?</b> Tap Walk me home and set a time. Tap I’m home when you arrive, or your circle gets an alert.'] },
   { tab: 'me', sel: '[data-act="feedback"]', t: 'Tell us how it went', done: true,
     p: ['After a few days with sis., fill in a short form, about 3 minutes: your phone, setup, alerts, what you loved and what got in the way.', 'You find it in <b>Me → Send feedback</b> and pinned at the top of the Tester chat. Thank you for testing with us, sis.'] },
@@ -1763,22 +1763,27 @@ function tourWelcome() {
     <ul class="tour-list">${['Your circle: Beta testers', 'Alerts, so your sisters reach you', 'Sharing your location', 'Starting a chat', 'Tester chat', 'SOS and Walk me home', 'The feedback form'].map(row).join('')}</ul>
     <div class="row"><button class="btn ghost" style="flex:1" data-act="tour-skip">Later</button><button class="btn" style="flex:2" data-act="tour-go">Show me</button></div></div>`;
 }
-async function tourShow(i) {
+function tourFind(st) {
+  const els = [...document.querySelectorAll(st.sel)];
+  const el = st.pick ? st.pick(els) : els[0];
+  return el ? (el.closest('.item') || el) : null;
+}
+function tourShow(i) {
   const st = TOUR[i]; if (!st) return tourEnd();
   S.tour = i; closeSheet();
   if (st.seg) S.seg = st.seg;
-  if (S.tab !== st.tab) await go(st.tab); else if (st.seg) render();
-  const els = [...document.querySelectorAll(st.sel)];
-  let el = st.pick ? st.pick(els) : els[0];
+  // switch the tab at once; data for the tab loads in the background and the tip follows it
+  if (S.tab !== st.tab) go(st.tab); else if (st.seg) render();
   window.scrollTo(0, 0);
+  const el = tourFind(st);
   if (el) {
-    el = el.closest('.item') || el;
     // scroll the app's own list, never the page: scrolling the page moves the whole app on iPhone
-    const box = el.closest('#main'), sh = el.closest('.sheet');
-    const sc = box || sh;
+    const sc = el.closest('#main') || el.closest('.sheet');
     if (sc) { const a = el.getBoundingClientRect(), b = sc.getBoundingClientRect(); sc.scrollTop += a.top - b.top - (b.height - a.height) / 2; }
   }
-  setTimeout(() => { if (S.tour === i) { window.scrollTo(0, 0); tourPaint(i, el); } }, 350);
+  tourPaint(i, el);
+  // the screen can still shift (data arrives, the map loads): look again and move the tip with it
+  [250, 700, 1500].forEach((ms) => setTimeout(() => { if (S.tour === i) { window.scrollTo(0, 0); tourPaint(i, tourFind(st)); } }, ms));
 }
 function tourPaint(i, el) {
   const st = TOUR[i], n = TOUR.length, box = tourBox();
@@ -1790,7 +1795,12 @@ function tourPaint(i, el) {
     const below = r.top + r.height / 2 < H / 2;
     pos = below ? `top:${Math.round(r.top + r.height + 18)}px;max-height:${Math.round(H - r.top - r.height - 34)}px` : `bottom:${Math.round(H - r.top + 18)}px;max-height:${Math.round(r.top - 34)}px`;
   }
-  const ring = r ? `<div class="tour-ring" style="left:${Math.round(r.left - 5)}px;top:${Math.round(r.top - 5)}px;width:${Math.round(r.width + 10)}px;height:${Math.round(r.height + 10)}px"></div>` : '';
+  const round = el && r && parseFloat(getComputedStyle(el).borderTopLeftRadius) >= r.height / 2 - 1;
+  const ring = r ? `<div class="tour-ring" style="left:${Math.round(r.left - 5)}px;top:${Math.round(r.top - 5)}px;width:${Math.round(r.width + 10)}px;height:${Math.round(r.height + 10)}px${round ? ';border-radius:50%' : ''}"></div>` : '';
+  // nothing moved since the last look: leave the tip as it is, so it does not flicker
+  const key = i + '|' + ring + '|' + pos;
+  if (box.dataset.k === key) return;
+  box.dataset.k = key;
   box.innerHTML = `<div class="tour-dim${r ? '' : ' on'}"></div>${ring}<div class="tour-card" role="dialog" aria-label="Tip ${i + 1} of ${n}" style="${pos}">
     <span class="tour-n">${i + 1} of ${n}</span><h2>${st.t}</h2>${st.p.map((x) => `<p>${x}</p>`).join('')}
     ${st.done ? '<button class="btn block" data-act="tour-skip">Done</button>' : `<div class="row between"><button class="btn ghost sm" data-act="tour-skip">Skip tour</button><button class="btn sm" data-act="${st.btn ? st.btn[1] : 'tour-next'}">${st.btn ? st.btn[0] : 'Next'}</button></div>`}

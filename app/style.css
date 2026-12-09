@@ -443,7 +443,7 @@ body.night .btn.safe { background: #2E8F69; color: #fff; }
 #tour{position:fixed;inset:0;z-index:1150}
 .tour-dim{position:absolute;inset:0;background:transparent}
 .tour-dim.on{background:rgba(18,14,34,.28)}
-.tour-ring{position:absolute;border-radius:18px;box-shadow:0 0 0 3px #fff,0 0 0 9999px rgba(18,14,34,.28);pointer-events:none}
+.tour-ring{position:absolute;border-radius:18px;transition:left .2s,top .2s,width .2s,height .2s;box-shadow:0 0 0 3px #fff,0 0 0 9999px rgba(18,14,34,.28);pointer-events:none}
 .tour-card{position:absolute;left:14px;right:14px;max-width:440px;margin:0 auto;box-sizing:border-box;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:18px 18px 14px;border-radius:22px;background:var(--bg);background:color-mix(in srgb,var(--bg) 84%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.45);box-shadow:0 16px 40px rgba(18,14,34,.22)}
 .tour-card h2{font-size:21px}
 .tour-card p{margin:0;font-size:15px;line-height:1.45}
@@ -451,7 +451,7 @@ body.night .btn.safe { background: #2E8F69; color: #fff; }
 .tour-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
 .tour-list li{display:flex;align-items:center;gap:10px;font-size:15px}
 .tour-list svg{width:16px;height:16px;color:var(--accent);flex:none}
-.pinfb{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:10px 12px;color:var(--accent);flex-shrink:0}
+.pinfb{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:10px 12px;color:var(--accent);flex-shrink:0;box-shadow:0 4px 14px rgba(30,20,60,.08)}
 .pinfb b{color:var(--ink)}
 
 /* on a phone: no lilac frame color behind the status bar, a solid logo pill, a slimmer tab bar */
