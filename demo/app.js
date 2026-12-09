@@ -1899,8 +1899,11 @@ function callAccept() {
       // swipe only where the message can be answered
       if (!st.bub.querySelector('.tiny[data-act^="reply-to:"]')) { clearTimeout(st.timer); st = null; return; }
       st.swipe = true; clearTimeout(st.timer); st.bub.classList.add('drag');
+      // the message slides only as far as it can without leaving the screen (at most 72px)
+      const ph = document.getElementById('phone') || document.body;
+      st.max = Math.max(6, Math.min(72, st.bub.getBoundingClientRect().left - ph.getBoundingClientRect().left - 6));
     }
-    if (st.swipe) { st.dx = dx; st.bub.style.transform = 'translateX(' + Math.max(dx, -72) + 'px)'; st.bub.style.setProperty('--sw', Math.min(1, -dx / 56)); }
+    if (st.swipe) { st.dx = dx; st.bub.style.transform = 'translateX(' + Math.max(dx, -st.max) + 'px)'; st.bub.style.setProperty('--sw', Math.min(1, -dx / 56)); }
   });
   const end = (cancel) => {
     if (!st) return;
