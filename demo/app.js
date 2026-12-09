@@ -1270,8 +1270,8 @@ function meScreen() {
   return `<section class="screen">
     <div class="row">${avatar(S.name)}<div class="grow"><h1 style="font-size:26px">${esc(S.name)}</h1><p class="small muted">${esc(S.phone || 'No phone added')}</p>${LIVE && S.user && S.user.email ? `<p class="small muted">${esc(S.user.email)}</p>` : ''}</div><button class="btn sm ghost" data-act="edit-profile">Edit</button></div>
     <div class="stack"><div class="sec-head"><h2>My circles</h2><div class="row"><button class="link" data-act="group-join">Join</button><button class="link" data-act="group-new">+ New</button></div></div>
-      ${S.groups.length ? `<div class="list">${S.groups.map((g) => `<div class="item"><button class="grow" style="text-align:left" data-act="select-group:${g.id}"><span class="t">${esc(g.name)}</span><br><span class="s">Code ${esc(g.code)}${g.ends_at ? ' · ends ' + new Date(g.ends_at).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : ''}</span></button>
-        ${g.id === S.gid ? `<span class="pill acc">Active</span>` : ''}<button class="btn sm ghost" data-act="leave-group:${g.id}">Leave</button></div>`).join('')}</div>` : '<p class="muted small">No circles yet.</p>'}</div>
+      ${S.groups.length ? `<div class="list">${S.groups.map((g) => `<div class="item"><button class="grow" style="text-align:left" data-act="circle-open:${g.id}"><span class="t">${esc(g.name)}</span><br><span class="s">Code ${esc(g.code)}${g.ends_at ? ' · ends ' + new Date(g.ends_at).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : ''}</span></button>
+        ${g.id === S.gid ? `<span class="pill acc">Active</span>` : ''}<button class="btn sm ghost" data-act="circle-open:${g.id}">Open</button></div>`).join('')}</div>` : '<p class="muted small">No circles yet.</p>'}</div>
     <div class="stack"><h2>Location sharing</h2><div class="list">
       <button class="item" data-act="share"><span class="grow"><span class="t">Share my location now</span><br><span class="s">${S.group ? 'Only your circle can see it' : 'Join a circle first'}</span></span><span class="toggle ${S.watchId != null || myRow()?.sharing ? 'on' : ''}" role="switch" aria-checked="${S.watchId != null || !!myRow()?.sharing}"></span></button>
       ${SHARE_RULES.map((r) => `<button class="item" data-act="${r.locked ? 'noop' : 'share-rule:' + r.k}"><span class="grow"><span class="t">${r.t}</span><br><span class="s">${r.s}</span></span>${r.locked ? `<span class="pill safe">${ic('check')}Always</span>` : `<span class="toggle ${shareRule(r.k) ? 'on' : ''}" role="switch" aria-checked="${shareRule(r.k)}"></span>`}</button>`).join('')}
@@ -1436,15 +1436,36 @@ function joinSheet() {
     <div class="field"><label for="jCode">Invite code</label><input id="jCode" maxlength="6" autocapitalize="characters" placeholder="e.g. 7F3A9C" style="text-transform:uppercase;letter-spacing:.15em;font-weight:700"></div>
     <button class="btn block" data-act="group-join-go">Join</button>`);
 }
-function inviteSheet() {
-  if (!S.group) return;
-  const link = `${location.origin}${location.pathname}?join=${S.group.code}`;
+/* one circle: who is in it, make it active, invite, leave; the creator can rename, delete and remove people */
+async function circleSheet(id) {
+  const g = S.groups.find((x) => x.id === id); if (!g) return;
+  const { data, error } = await sb.from('group_members').select('user_id, name, status, sos, walk_deadline').eq('group_id', id);
+  if (error) return fail(error);
+  const me = S.user.id, owner = g.created_by === me;
+  const rows = (data || []).slice().sort((a, b) => (a.user_id === me ? -1 : b.user_id === me ? 1 : (a.name || '').localeCompare(b.name || '')));
+  const people = rows.map((m) => `<div class="item"><span class="grow"><span class="t">${esc(m.name)}${m.user_id === me ? ' (you)' : ''}</span>${m.user_id === g.created_by ? '<br><span class="s">Created this circle</span>' : ''}</span>${statusPill(m)}${owner && m.user_id !== me ? `<button class="btn sm ghost" data-act="circle-kick:${m.user_id}" data-gid="${g.id}">Remove</button>` : ''}</div>`).join('');
+  const n = rows.length;
+  openSheet(`${sheetHead(esc(g.name))}
+    <p class="small muted">Code ${esc(g.code)} · ${n} ${n === 1 ? 'sister' : 'sisters'}${g.ends_at ? ' · ends ' + new Date(g.ends_at).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : ''}</p>
+    ${g.id === S.gid ? '<p class="small"><span class="pill acc">Active</span> Your shared location and SOS go to this circle.</p>' : `<button class="btn block" data-act="circle-active:${g.id}">Make active</button><p class="small muted">Your shared location and SOS go to your active circle.</p>`}
+    <div class="list" style="flex-shrink:0">${people}</div>
+    <div class="row"><button class="btn ghost" style="flex:1" data-act="circle-invite:${g.id}">${ic('link')}Invite</button><button class="btn ghost" style="flex:1" data-act="circle-leave-one:${g.id}">Leave</button></div>
+    ${owner ? `<div class="stack"><h3>You created this circle</h3>
+      <div class="field"><label for="cName">Name</label><input id="cName" maxlength="60" value="${esc(g.name)}"></div>
+      <button class="btn ghost block" data-act="circle-rename:${g.id}">Save name</button>
+      <button class="btn danger block" data-act="circle-delete:${g.id}">Delete circle</button></div>` : ''}`);
+}
+function inviteSheet(g0) {
+  const g = g0 || S.group;
+  if (!g) return;
+  S.inviteG = g;
+  const link = `${location.origin}${location.pathname}?join=${g.code}`;
   openSheet(`${sheetHead('Invite your sisters')}
-    <p>Send this link. Friends open it, add their name and join <b>${esc(S.group.name)}</b>.</p>
-    <div class="row between" id="codeRow" hidden><span class="codebox">${esc(S.group.code)}</span><span class="small muted">the code</span></div>
+    <p>Send this link. Friends open it, add their name and join <b>${esc(g.name)}</b>.</p>
+    <div class="row between" id="codeRow" hidden><span class="codebox">${esc(g.code)}</span><span class="small muted">the code</span></div>
     <input id="inviteLink" type="hidden" value="${esc(link)}">
     <div class="row"><button class="btn" style="flex:1" data-act="share-link">${ic('link')}Share link</button><button class="btn ghost" style="flex:1" data-act="copy-link">Copy</button></div>
-    <div class="row"><button class="btn ghost sm" style="flex:1" data-act="show-code">Show code</button>${S.group.created_by === S.user.id ? '<button class="btn ghost sm" style="flex:1" data-act="circle-reset">Reset link</button>' : ''}</div>`);
+    <div class="row"><button class="btn ghost sm" style="flex:1" data-act="show-code">Show code</button>${g.created_by === S.user.id ? '<button class="btn ghost sm" style="flex:1" data-act="circle-reset">Reset link</button>' : ''}</div>`);
 }
 function getHome() { try { return JSON.parse(ls.get('home') || 'null'); } catch (e) { return null; } }
 function homeEta() {
@@ -1969,9 +1990,36 @@ document.addEventListener('click', async (e) => {
       case 'group-join-go': { const c = $('#jCode').value.trim(); if (c.length < 6) return toast('The code has 6 characters', 'alert'); return joinGroup(c); }
       case 'invite': return inviteSheet();
       case 'copy-link': { const v = $('#inviteLink').value; try { await navigator.clipboard.writeText(v); toast('Link copied'); } catch (err) { $('#inviteLink').select(); toast('Select and copy the link', 'link'); } return; }
-      case 'share-link': { const v = $('#inviteLink').value; if (navigator.share) { try { await navigator.share({ title: 'Join me on Sis', text: `Join "${S.group.name}" on Sis so we can look out for each other.`, url: v }); } catch (err) { /* share cancelled */ } } else { try { await navigator.clipboard.writeText(v); toast('Link copied'); } catch (err) { $('#inviteLink').select(); } } return; }
+      case 'share-link': { const v = $('#inviteLink').value; if (navigator.share) { try { await navigator.share({ title: 'Join me on Sis', text: `Join "${(S.inviteG || S.group).name}" on Sis so we can look out for each other.`, url: v }); } catch (err) { /* share cancelled */ } } else { try { await navigator.clipboard.writeText(v); toast('Link copied'); } catch (err) { $('#inviteLink').select(); } } return; }
       case 'select-group': await selectGroup(arg); S.tab = 'home'; render(); return;
       case 'leave-group': return leaveGroup(arg);
+      case 'circle-open': return circleSheet(arg);
+      case 'circle-active': { await selectGroup(arg); closeSheet(); render(); toast(`${S.group ? S.group.name : 'Circle'} is now active`, 'users'); return; }
+      case 'circle-invite': { const g = S.groups.find((x) => x.id === arg); return inviteSheet(g); }
+      case 'circle-leave-one': { if (!el.dataset.sure) { el.dataset.sure = '1'; el.textContent = 'Tap again to leave'; return; } closeSheet(); return leaveGroup(arg); }
+      case 'circle-rename': {
+        const name = ($('#cName')?.value || '').trim();
+        if (!name) return toast('Give the circle a name', 'alert');
+        const { error } = await sb.from('groups').update({ name }).eq('id', arg); if (error) return fail(error);
+        const g = S.groups.find((x) => x.id === arg); if (g) g.name = name;
+        render(); toast('Name saved', 'check'); return circleSheet(arg);
+      }
+      case 'circle-delete': {
+        if (!el.dataset.sure) { el.dataset.sure = '1'; el.textContent = 'Tap again to delete for everyone. This cannot be undone'; return; }
+        if (arg === S.gid) stopSharing(true);
+        const { error } = await sb.from('groups').delete().eq('id', arg); if (error) return fail(error);
+        S.groups = S.groups.filter((x) => x.id !== arg);
+        if (arg === S.gid) await selectGroup(S.groups[0]?.id || null);
+        closeSheet(); render(); toast('Circle deleted'); return;
+      }
+      case 'circle-kick': {
+        if (!el.dataset.sure) { el.dataset.sure = '1'; el.textContent = 'Tap again'; return; }
+        const gid = el.dataset.gid;
+        const { data, error } = await sb.from('group_members').delete().eq('group_id', gid).eq('user_id', arg).select('user_id');
+        if (error) return fail(error);
+        if (!data || !data.length) return toast('Could not remove her yet. Ask the team to update the database.', 'alert');
+        toast('Removed from the circle'); if (gid === S.gid) fetchMembers(); return circleSheet(gid);
+      }
       case 'home-now': return arriveHome(false);
       case 'home-wait': closeHomeAsk(); S.homeSnooze = Date.now() + 10 * 60000; return;
       case 'alert-hide': dismissAlert(arg); { const b = $('#banners'); if (b) b.innerHTML = bannersHTML(); } return;
@@ -2230,9 +2278,10 @@ document.addEventListener('click', async (e) => {
       }
       case 'circle-reset': {
         if (!el.dataset.sure) { el.dataset.sure = '1'; el.textContent = 'Tap again. The old link and code will stop working'; return; }
-        const { data, error } = await sb.rpc('reset_circle_code', { p_group: S.gid }); if (error) return fail(error);
-        S.group.code = data; const gg = S.groups.find((x) => x.id === S.gid); if (gg) gg.code = data;
-        inviteSheet(); toast('New invite link ready', 'link'); return;
+        const rg = S.inviteG || S.group;
+        const { data, error } = await sb.rpc('reset_circle_code', { p_group: rg.id }); if (error) return fail(error);
+        const gg = S.groups.find((x) => x.id === rg.id); if (gg) gg.code = data; rg.code = data;
+        inviteSheet(gg || rg); toast('New invite link ready', 'link'); return;
       }
       case 'invite-go': return doInvite();
       case 'invite-out': await sb.auth.signOut(); location.reload(); return;
