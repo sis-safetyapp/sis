@@ -40,8 +40,6 @@ p { margin: 0; }
 .main-nav { display: flex; gap: 22px; margin-left: auto; }
 .main-nav a { color: var(--muted); text-decoration: none; font-weight: 600; font-size: 15px; }
 .main-nav a:hover { color: var(--ink); }
-.signin { color: var(--ink); text-decoration: none; font-weight: 700; font-size: 15px; white-space: nowrap; }
-.signin:hover { color: var(--lilac); }
 
 /* ---------- buttons ---------- */
 .btn { display: inline-flex; align-items: center; gap: 10px; padding: 14px 22px; border-radius: 999px; font-weight: 700; font-size: 16px; text-decoration: none; border: 2px solid transparent; transition: transform .15s ease, background .15s ease; }
@@ -172,7 +170,7 @@ details p { padding: 0 22px 20px; color: var(--muted); }
 /* ---------- responsive ---------- */
 @media (max-width: 900px) {
   .main-nav { display: none; }
-  .header-inner .signin { margin-left: auto; }
+  .header-inner .btn-small { margin-left: auto; }
   .hero-grid, .venues-grid, .about-grid { grid-template-columns: 1fr; gap: 44px; }
   .feature-grid { grid-template-columns: 1fr 1fr; }
   .steps, .stat-row { grid-template-columns: 1fr; }
