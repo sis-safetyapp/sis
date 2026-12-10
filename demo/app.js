@@ -623,6 +623,9 @@ function startSharing(silent) {
 }
 /* ---------------- auto "I'm home" when you reach your saved Home spot ---------------- */
 const HOME_RADIUS_M = 75;
+// Auto "I'm home" waits until you have stayed at Home this long (then a 30 s countdown).
+// The manual "I'm home" button is still instant.
+const HOME_DWELL_MS = 5 * 60000;
 function checkArrivedHome(lat, lng, accuracy, speed) {
   const me = myRow();
   if (!me || me.status !== 'on_way' || !me.walk_deadline) { S.homeIn = null; return; }
@@ -636,7 +639,7 @@ function checkArrivedHome(lat, lng, accuracy, speed) {
   const now = Date.now();
   if (!S.homeIn) S.homeIn = { t: now, n: 0 };
   S.homeIn.n++;
-  if (S.homeIn.n >= 3 && now - S.homeIn.t >= 25000) showHomeAsk();
+  if (S.homeIn.n >= 3 && now - S.homeIn.t >= HOME_DWELL_MS) showHomeAsk();
 }
 function showHomeAsk() {
   const ph = document.getElementById('phone'); if (!ph || S.homeAsk) return;
