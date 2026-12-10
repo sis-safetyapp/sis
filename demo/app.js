@@ -553,7 +553,7 @@ async function fetchMembers() {
   const prev = new Map((S.members || []).map((m) => [m.user_id, m.status]));
   S.members = data || [];
   // A sister just got home: say so while the app is open (push covers it when closed).
-  if (prev.size) for (const m of others()) if (m.status === 'home' && prev.has(m.user_id) && prev.get(m.user_id) !== 'home') toast(`${m.name || 'A sister'} is home`, 'home');
+  if (prev.size) for (const m of others()) if (m.status === 'home' && prev.has(m.user_id) && prev.get(m.user_id) !== 'home') homeBanner(m.user_id, m.name);
   if (LIVE && S.user && !S.members.some((m) => m.user_id === S.user.id)) {
     S.groups = S.groups.filter((g) => g.id !== gid); stopSharing(true);
     toast('You are no longer in this circle', 'users');
@@ -739,6 +739,27 @@ function checkAlerts() {
       }
     }
   }
+}
+// A sister got home: a clear card at the top of the screen with a soft chime, so it is
+// seen while the app is open (iPhone does not show the push banner over the open app).
+function homeBanner(uid, name) {
+  const key = 'home:' + (uid || name);
+  S.homeSeen = S.homeSeen || {};
+  if (Date.now() - (S.homeSeen[key] || 0) < 60000) return;
+  S.homeSeen[key] = Date.now();
+  const ph = document.getElementById('phone') || document.body;
+  const old = document.getElementById('homeBanner'); if (old) old.remove();
+  const el = document.createElement('button'); el.id = 'homeBanner'; el.className = 'homebanner';
+  el.innerHTML = `${ic('check')}<span><b>${esc(name || 'A sister')} is home</b><small>Home safe. Sharing stopped.</small></span>`;
+  el.onclick = () => el.remove();
+  ph.appendChild(el);
+  requestAnimationFrame(() => el.classList.add('on'));
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    [[660, 0], [880, 0.18]].forEach(([f, t]) => { const o = audioCtx.createOscillator(), g = audioCtx.createGain(); o.frequency.value = f; o.connect(g); g.connect(audioCtx.destination); g.gain.setValueAtTime(0.2, audioCtx.currentTime + t); g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + t + 0.35); o.start(audioCtx.currentTime + t); o.stop(audioCtx.currentTime + t + 0.4); });
+  } catch (e) { /* sound unavailable */ }
+  try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) { /* unavailable */ }
+  setTimeout(() => { el.classList.remove('on'); setTimeout(() => el.remove(), 400); }, 10000);
 }
 function bannersHTML() {
   return alertsList().map(({ kind, key, m }) => {
@@ -2454,6 +2475,7 @@ function openChatById(id) {
   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => {
     const d = e.data || {};
     if (d.type === 'open-chat' && d.id && !openChatById(d.id)) S.pendingChat = d.id;
+    if (d.type === 'push' && typeof d.tag === 'string' && d.tag.indexOf('home-') === 0) homeBanner(d.tag.slice(5), String(d.body || '').replace(/ is home\.?$/, ''));
   });
   document.addEventListener('mousedown', (e) => {
     if (e.target.closest('.composer .btn')) e.preventDefault();

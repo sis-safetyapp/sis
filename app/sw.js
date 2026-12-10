@@ -30,6 +30,11 @@ self.addEventListener('push', (e) => {
       requireInteraction: tag.indexOf('sos') === 0,
       data: { url: d.url || './' },
     });
+    // Tell an open app too: iPhone does not show the banner over the open app.
+    try {
+      const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      wins.forEach((c) => c.postMessage({ type: 'push', title: d.title || '', body: d.body || '', tag }));
+    } catch (_) { /* no open app */ }
     // app icon badge: number of alerts still waiting; the app corrects it when opened
     try {
       if (self.navigator && self.navigator.setAppBadge) {
