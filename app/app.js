@@ -550,7 +550,10 @@ async function fetchMembers() {
   const gid = S.gid;
   const { data, error } = await sb.from('group_members').select('*').eq('group_id', gid);
   if (error || gid !== S.gid) return;
+  const prev = new Map((S.members || []).map((m) => [m.user_id, m.status]));
   S.members = data || [];
+  // A sister just got home: say so while the app is open (push covers it when closed).
+  if (prev.size) for (const m of others()) if (m.status === 'home' && prev.has(m.user_id) && prev.get(m.user_id) !== 'home') toast(`${m.name || 'A sister'} is home`, 'home');
   if (LIVE && S.user && !S.members.some((m) => m.user_id === S.user.id)) {
     S.groups = S.groups.filter((g) => g.id !== gid); stopSharing(true);
     toast('You are no longer in this circle', 'users');
