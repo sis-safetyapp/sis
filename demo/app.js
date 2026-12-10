@@ -1228,8 +1228,10 @@ function chatRowHTML(r) {
   document.addEventListener('click', (e) => {
     if (window.__swiped && Date.now() - window.__swiped < 400 && e.target.closest('.cmain')) { e.stopPropagation(); e.preventDefault(); }
   }, true);
+  /* on a phone, Return adds a new line (like iMessage) and Send sends; on a computer Enter sends, Shift+Enter adds a line */
+  document.addEventListener('input', (e) => { if (e.target && e.target.classList && e.target.classList.contains('grow-in')) growIn(e.target); });
   document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter' || e.shiftKey || !e.target) return;
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing || !e.target || TOUCH_KB) return;
     const btn = { chatMsg: '[data-act="chat-send"]', bugMsg: '[data-act="bug-send"]', thReply: '[data-act^="reply-send"]' }[e.target.id];
     if (btn) { e.preventDefault(); const b = $('#sheet').querySelector(btn); if (b) b.click(); }
   });
@@ -1384,9 +1386,9 @@ function renderBugs(d, toEnd) {
     <div class="chat">${body}</div>
     <p class="small muted" id="bugFile">${S.bugFile ? 'Screenshot added: ' + esc(S.bugFile.name) : ''}</p>
     ${replyBarHTML()}
-    <div class="composer"><button class="btn ghost" data-act="bug-attach" aria-label="Add a screenshot">${ic('plus')}</button><input id="bugMsg" maxlength="500" placeholder="What happened?" aria-label="Message"><button class="btn" data-act="bug-send">Send</button></div>
+    <div class="composer"><button class="btn ghost" data-act="bug-attach" aria-label="Add a screenshot">${ic('plus')}</button><textarea id="bugMsg" class="grow-in" rows="1" maxlength="500" placeholder="What happened?" aria-label="Message"></textarea><button class="btn" data-act="bug-send">Send</button></div>
     <input type="file" id="bugPick" accept="image/*" hidden>`);
-  const inp = $('#bugMsg'); if (inp && draft) inp.value = draft;
+  const inp = $('#bugMsg'); if (inp && draft) { inp.value = draft; growIn(inp); }
   S.bugSig = d.rows.map((m) => m.id).join(',');
   if (!live) { chatToEndSoon(); S.chatShown = 'bugs'; }
 }
@@ -1699,7 +1701,7 @@ function threadSheet(th, replies, toEnd) {
   openSheet(`${chatHead(esc(th.title), '', th.author)}
     <div class="chat"><p class="small muted chatnote">Please don't share names, photos or details that identify other people.</p>${first}${list || '<p class="small muted" style="text-align:center">No replies yet. Be the first.</p>'}</div>
     ${replyBarHTML()}
-    <div class="composer"><input id="thReply" maxlength="500" placeholder="Write a reply…" aria-label="Your reply"><button class="btn" data-act="reply-send:${th.id}">Send</button></div>`);
+    <div class="composer"><textarea id="thReply" class="grow-in" rows="1" maxlength="500" placeholder="Write a reply…" aria-label="Your reply"></textarea><button class="btn" data-act="reply-send:${th.id}">Send</button></div>`);
   if (toEnd) chatToEnd();
 }
 async function openThread(id, toEnd) {
@@ -1714,6 +1716,13 @@ async function fetchChat(c) {
   if (r.error) { fail(r.error); return null; }
   const cut = chatSt(c.id).d, data = r.data || [];
   return cut ? data.filter((m) => new Date(m.created_at).getTime() > cut) : data;
+}
+/* chat inputs grow with the text, up to the CSS max-height, then scroll */
+const TOUCH_KB = window.matchMedia && matchMedia('(hover: none) and (pointer: coarse)').matches;
+function growIn(el) {
+  if (!el) return; el.style.height = 'auto';
+  const max = parseFloat(getComputedStyle(el).maxHeight) || 160, h = el.scrollHeight + 2;
+  el.style.height = Math.min(h, max) + 'px'; el.style.overflowY = h > max ? 'auto' : 'hidden';
 }
 function chatToEnd() { const el = $('#sheet .chat'); if (el) el.scrollTop = el.scrollHeight; }
 /* a freshly opened chat settles after the sheet slides in and screenshots load, so keep it at the newest message for a moment */
@@ -1754,8 +1763,8 @@ function renderChat(msgs, toEnd) {
   if (live) updateChatList(body, toEnd); else openSheet(`${chatHead(esc(c.title), esc(c.sub || ''), c.kind === 'dm' ? c.title : '', c.kind === 'dm' ? `<button class="btn ghost sm" data-act="dm-block:${c.other}">Block</button>` : '')}
     <div class="chat">${body}</div>
     ${replyBarHTML()}
-    <div class="composer"><input id="chatMsg" maxlength="1000" placeholder="Write a message…" aria-label="Your message"><button class="btn" data-act="chat-send">Send</button></div>`);
-  if (!live) { if (draft) $('#chatMsg').value = draft; chatToEndSoon(); S.chatShown = c.id; }
+    <div class="composer"><textarea id="chatMsg" class="grow-in" rows="1" maxlength="1000" placeholder="Write a message…" aria-label="Your message"></textarea><button class="btn" data-act="chat-send">Send</button></div>`);
+  if (!live) { if (draft) { $('#chatMsg').value = draft; growIn($('#chatMsg')); } chatToEndSoon(); S.chatShown = c.id; }
   clearInterval(S.chatT);
   S.chatT = setInterval(async () => {
     if (!$('#chatMsg') || !S.chat) return clearInterval(S.chatT);
@@ -2281,12 +2290,12 @@ document.addEventListener('click', async (e) => {
         const c = S.chat, text = ($('#chatMsg').value || '').trim(); if (!c || !text) return toast('Write a message first', 'alert');
         if (S.edit) {
           const { error } = await sb.from(c.kind === 'dm' ? 'dm_messages' : 'event_messages').update({ body: text }).eq('id', S.edit.id); if (error) return fail(error);
-          S.edit = null; $('#chatMsg').value = ''; const bar = $('#replyBar'); if (bar) { bar.hidden = true; bar.innerHTML = ''; }
+          S.edit = null; $('#chatMsg').value = ''; growIn($('#chatMsg')); const bar = $('#replyBar'); if (bar) { bar.hidden = true; bar.innerHTML = ''; }
           const msgs = await fetchChat(c); if (msgs) renderChat(msgs); toast('Message updated', 'check'); return;
         }
         const row = c.kind === 'dm' ? { dm_id: c.id, body: text, reply_to: S.reply ? S.reply.id : null } : { event_id: c.id, author: S.name, body: text, reply_to: S.reply ? S.reply.id : null };
         const { error } = await sb.from(c.kind === 'dm' ? 'dm_messages' : 'event_messages').insert(row); if (error) return fail(error);
-        S.reply = null; $('#chatMsg').value = ''; const msgs = await fetchChat(c); if (msgs) { renderChat(msgs, true); chatToEnd(); } return;
+        S.reply = null; $('#chatMsg').value = ''; growIn($('#chatMsg')); const msgs = await fetchChat(c); if (msgs) { renderChat(msgs, true); chatToEnd(); } return;
       }
       case 'chat-del': {
         const c = S.chat; const { error } = await sb.from(c.kind === 'dm' ? 'dm_messages' : 'event_messages').delete().eq('id', arg); if (error) return fail(error);
@@ -2314,9 +2323,9 @@ document.addEventListener('click', async (e) => {
         const m = S.chatMsgs && S.chatMsgs[arg]; if (!m) return;
         S.edit = { id: arg }; S.reply = null;
         const bar = $('#replyBar'); if (bar) { bar.hidden = false; bar.innerHTML = 'Editing your message <button data-act="edit-clear" aria-label="Cancel edit">✕</button>'; }
-        const inp = $('#chatMsg'); if (inp) { inp.value = m.body; inp.focus(); } return;
+        const inp = $('#chatMsg'); if (inp) { inp.value = m.body; growIn(inp); inp.focus(); } return;
       }
-      case 'edit-clear': { S.edit = null; const inp = $('#chatMsg'); if (inp) inp.value = ''; const bar = $('#replyBar'); if (bar) { bar.hidden = true; bar.innerHTML = ''; } return; }
+      case 'edit-clear': { S.edit = null; const inp = $('#chatMsg'); if (inp) { inp.value = ''; growIn(inp); } const bar = $('#replyBar'); if (bar) { bar.hidden = true; bar.innerHTML = ''; } return; }
       case 'chat-more': { const r = el.closest('.crow'), was = r.classList.contains('open'); document.querySelectorAll('.crow.open').forEach((x) => x.classList.remove('open')); if (!was) r.classList.add('open'); return; }
       case 'chat-arch': { const was = chatSt(arg).a; chatPut(arg, { a: was ? null : Date.now(), p: null }); render(); toast(was ? 'Moved back to chats' : 'Archived. A new message brings it back.', 'check'); return; }
       case 'chat-del-row': { if (!el.dataset.sure) { el.dataset.sure = '1'; el.textContent = 'Sure?'; return; } chatPut(arg, { d: Date.now(), a: null }); render(); toast('Chat deleted for you', 'check'); return; }
