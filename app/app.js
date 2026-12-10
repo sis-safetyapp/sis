@@ -778,14 +778,26 @@ function bannersHTML() {
 
 /* ---------------- maps ---------------- */
 const maps = {};
-function destroyMaps() { for (const k of Object.keys(maps)) { maps[k].map.remove(); delete maps[k]; } }
-function mountMap(key, el) {
+// The Home and Places maps are kept alive between tab switches and put back into the
+// page, instead of being rebuilt every time (rebuilding reloaded all tiles and made
+// switching tabs stutter, most of all on iPhone).
+const keptMaps = {};
+function destroyMaps() { for (const k of Object.keys(maps)) { if (keptMaps[k] !== maps[k]) maps[k].map.remove(); delete maps[k]; } }
+function mountMap(key, el, keep) {
   if (!el || !window.L) return null;
+  const kept = keep && keptMaps[key];
+  if (kept) {
+    el.replaceWith(kept.el);
+    kept.reused = true; maps[key] = kept;
+    kept.map.invalidateSize({ animate: false });
+    return kept;
+  }
   const map = L.map(el, { zoomControl: false, attributionControl: true }).setView(TALLINN, 13);
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
   el.classList.add('carto');
   const layer = L.layerGroup().addTo(map);
-  maps[key] = { map, layer, fitted: false };
+  maps[key] = { map, layer, fitted: false, el, reused: false };
+  if (keep) keptMaps[key] = maps[key];
   setTimeout(() => { if (maps[key] && maps[key].map === map) map.invalidateSize(); }, 150);
   return maps[key];
 }
@@ -963,7 +975,8 @@ function updateHzMap() {
   }
 }
 function hzMount() {
-  const M = mountMap('around', $('#aroundMap')); if (!M) return;
+  const M = mountMap('around', $('#aroundMap'), true); if (!M) return;
+  if (M.reused) { updateHzMap(); loadHazards(); return; }
   M.map.setView(S.hzMe ? [S.hzMe.lat, S.hzMe.lng] : TALLINN, 15);
   if (!S.hzMe && !S.hzAsked) { S.hzAsked = true; hzLocate(); }
   M.map.on('click', (e) => { if (S.homePick) { S.homePick = false; ls.set('home', JSON.stringify({ lat: e.latlng.lat, lng: e.latlng.lng })); updateHzMap(); toast('Home saved on this phone only', 'home'); return; } if (S.hzPick && S.hzDraft) { S.hzPick = false; S.hzDraft.pt = { lat: e.latlng.lat, lng: e.latlng.lng }; hzSheet(); } });
@@ -1408,7 +1421,7 @@ function render() {
   if (S.tab === 'home' && !LIVE && window.sisNearbyHome) window.sisNearbyHome.mount();
   if (S.tab === 'home' && $('#aroundMap')) hzMount();
   if (S.tab === 'places') {
-    mountMap('places', $('#placesMap')); updatePlacesMap();
+    mountMap('places', $('#placesMap'), true); updatePlacesMap();
     $('#q').oninput = (e) => { S.q = e.target.value; $('#placeList').innerHTML = placeListHTML(); updatePlacesMap(); };
   }
   bindSOS();
