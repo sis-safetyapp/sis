@@ -22,13 +22,17 @@ self.addEventListener('push', (e) => {
   try { d = e.data ? e.data.json() : {}; } catch (_) { d = { body: e.data ? e.data.text() : '' }; }
   const tag = d.tag || 'sis';
   e.waitUntil((async () => {
+    // Every alert gets its own tag. iPhone shows no banner when a new alert replaces an older one
+    // with the same tag (all Demo Day messages shared 'topic-<id>', every "is home" of one sister
+    // shared 'home-<id>'), so after the first one the rest arrived silently. The chat is kept in data.
     await self.registration.showNotification(d.title || 'sis.', {
       body: d.body || '',
-      tag,
+      tag: tag + '~' + (d.mid || Date.now()),
+      renotify: true,
       icon: 'apple-touch-icon.png',
       badge: 'apple-touch-icon.png',
       requireInteraction: tag.indexOf('sos') === 0,
-      data: { url: d.url || './', mid: d.mid || '' },
+      data: { url: d.url || './', mid: d.mid || '', tag },
     });
     // Tell an open app too: iPhone does not show the banner over the open app.
     try {
@@ -49,7 +53,7 @@ self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   e.waitUntil((async () => {
     const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    const tag = e.notification.tag || '';
+    const tag = (e.notification.data && e.notification.data.tag) || (e.notification.tag || '').split('~')[0];
     // 'msg-<id>' opens that chat, 'tester' opens the Tester chat, 'topic-<id>' opens that topic
     const id = tag.indexOf('msg-') === 0 ? tag.slice(4) : tag === 'tester' || tag.indexOf('topic-') === 0 ? tag : null;
     const mid = (e.notification.data && e.notification.data.mid) || '';
