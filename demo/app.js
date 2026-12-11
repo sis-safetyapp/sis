@@ -765,9 +765,9 @@ function homeBanner(uid, name) {
   try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) { /* unavailable */ }
   setTimeout(() => { el.classList.remove('on'); setTimeout(() => el.remove(), 400); }, 10000);
 }
-// A new chat message while the app is open: iPhone hides the push banner over the open app,
-// so show the sender and text in a card at the top. Tap opens the chat. Nothing shows if
-// that chat is already on screen (it refreshes instead).
+// A new chat message while the app is open. iPhone now shows the system banner over the open app,
+// so the app adds no card of its own (Jana, 12 Dec: no duplicates). It only reloads an open topic,
+// because topic chats do not poll. DM, event and Tester chats poll by themselves.
 // id: a DM or event id, 'tester', or 'topic-<thread id>'.
 function chatOnScreen(id) {
   if (document.querySelector('.imgview')) return false; // a full-screen photo covers the chat
@@ -776,24 +776,8 @@ function chatOnScreen(id) {
   if (id.indexOf('topic-') === 0) return !!sh.querySelector(`[data-act="reply-send:${id.slice(6)}"]`);
   return !!(S.chat && S.chat.id === id && $('#chatMsg'));
 }
-function msgBanner(id, title, body, mid) {
-  if (chatOnScreen(id)) {
-    if (id.indexOf('topic-') === 0) { setJump(mid); openThread(id.slice(6), true); } // topic chats do not poll, so load the new reply now
-    return;
-  }
-  const ph = document.getElementById('phone') || document.body;
-  const old = document.getElementById('msgBanner'); if (old) old.remove();
-  const el = document.createElement('button'); el.id = 'msgBanner'; el.className = 'homebanner msgbanner';
-  el.innerHTML = `${ic('bell')}<span><b>${esc(title || 'New message')}</b><small>${esc(body || '')}</small></span>`;
-  el.onclick = () => { el.remove(); document.querySelectorAll('.imgview').forEach((v) => v.remove()); openChatById(id, mid); };
-  ph.appendChild(el);
-  requestAnimationFrame(() => el.classList.add('on'));
-  try {
-    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-    const o = audioCtx.createOscillator(), g = audioCtx.createGain(); o.frequency.value = 880; o.connect(g); g.connect(audioCtx.destination); g.gain.setValueAtTime(0.15, audioCtx.currentTime); g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.3); o.start(); o.stop(audioCtx.currentTime + 0.35);
-  } catch (e) { /* sound unavailable */ }
-  try { navigator.vibrate && navigator.vibrate(150); } catch (e) { /* unavailable */ }
-  setTimeout(() => { el.classList.remove('on'); setTimeout(() => el.remove(), 400); }, 8000);
+function onMsgPush(id, mid) {
+  if (id.indexOf('topic-') === 0 && chatOnScreen(id)) { setJump(mid); openThread(id.slice(6), true); }
 }
 function bannersHTML() {
   return alertsList().map(({ kind, key, m }) => {
@@ -2592,7 +2576,7 @@ function openChatById(id, mid) {
     if (d.type === 'push' && typeof d.tag === 'string' && d.tag.indexOf('home-') === 0) homeBanner(d.tag.slice(5), String(d.body || '').replace(/ is home\.?$/, ''));
     if (d.type === 'push' && typeof d.tag === 'string') {
       const id = d.tag.indexOf('msg-') === 0 ? d.tag.slice(4) : d.tag === 'tester' || d.tag.indexOf('topic-') === 0 ? d.tag : null;
-      if (id && LIVE && S.user) msgBanner(id, d.title, d.body, d.mid || '');
+      if (id && LIVE && S.user) onMsgPush(id, d.mid || '');
     }
   });
   // photos in chats open full screen inside the app (a link opened a browser sheet with the storage address and white edges)
