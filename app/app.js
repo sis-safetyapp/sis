@@ -30,6 +30,7 @@ const P = {
   tiktok:'<path d="M14 3v11.5a3.5 3.5 0 1 1-3.5-3.5"/><path d="M14 3c.5 2.6 2.4 4.3 5 4.5"/>',
   facebook:'<path d="M15 3h-2a4 4 0 0 0-4 4v14"/><path d="M6 11h9"/>',
   linkedin:'<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 10v7M8 7v.01M12 17v-7M12 13.5a2.5 2.5 0 0 1 5 0V17"/>',
+  spark:'<path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9z"/><path d="M19 3v4M17 5h4M5 17v4M3 19h4"/>',
   locate:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="8"/>',
   end:'<path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91"/><line x1="23" y1="1" x2="1" y2="23"/>'
 };
@@ -936,6 +937,7 @@ const HZ = {
   group: { label: 'Drunk or aggressive group', color: '#CF3540', icon: 'users' },
   following: { label: 'Following or harassment', color: '#CF3540', icon: 'alert' },
   empty: { label: 'Empty street', color: '#6A3FD0', icon: 'pin' },
+  cool: { label: 'Extremely cool event', color: '#E0479E', icon: 'spark' },
   other: { label: 'Something else', color: '#8A84A0', icon: 'bell' }
 };
 const hzLive = () => (S.hz || []).filter((h) => new Date(h.expires_at).getTime() > Date.now());
