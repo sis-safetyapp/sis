@@ -91,7 +91,7 @@ function autoMode() { const n = new Date(), ss = sunTime(n, false), sr = sunTime
 let toastT;
 function toast(msg, icon = 'check') { const t = $('#toast'); t.innerHTML = ic(icon) + `<span>${esc(msg)}</span>`; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 3000); }
 function openSheet(html) { if (window.sisStopNearbyDemo) window.sisStopNearbyDemo(); $('#sheet').innerHTML = '<div class="grab"></div>' + html; $('#sheet').classList.toggle('full', html.includes('class="chat"')); $('#sheet').classList.add('on'); $('#scrim').classList.add('on'); $('#sheet').scrollTop = 0; }
-function closeSheet() { clearInterval(S.chatT); const wasChat = !!S.chat; S.chat = null; S.chatShown = null; if (wasChat) setTimeout(() => { try { render(); } catch (e) { /* ignore */ } }, 0); if (window.sisStopNearbyDemo) window.sisStopNearbyDemo(); $('#sheet').classList.remove('on'); $('#scrim').classList.remove('on'); S.addMode = false; if (S.rideMap) { try { S.rideMap.remove(); } catch (e) { /* ignore */ } S.rideMap = null; } }
+function closeSheet() { clearInterval(S.chatT); S.jump = null; const wasChat = !!S.chat; S.chat = null; S.chatShown = null; if (wasChat) setTimeout(() => { try { render(); } catch (e) { /* ignore */ } }, 0); if (window.sisStopNearbyDemo) window.sisStopNearbyDemo(); $('#sheet').classList.remove('on'); $('#scrim').classList.remove('on'); S.addMode = false; if (S.rideMap) { try { S.rideMap.remove(); } catch (e) { /* ignore */ } S.rideMap = null; } }
 const sheetHead = (title) => `<div class="row between"><h2>${title}</h2><button class="btn ghost sm" data-act="close" aria-label="Close">${ic('x')}</button></div>`;
 function fail(e) {
   console.error(e);
@@ -770,21 +770,22 @@ function homeBanner(uid, name) {
 // that chat is already on screen (it refreshes instead).
 // id: a DM or event id, 'tester', or 'topic-<thread id>'.
 function chatOnScreen(id) {
+  if (document.querySelector('.imgview')) return false; // a full-screen photo covers the chat
   const sh = $('#sheet'); if (!sh || !sh.classList.contains('on')) return false;
   if (id === 'tester') return !!$('#bugMsg');
   if (id.indexOf('topic-') === 0) return !!sh.querySelector(`[data-act="reply-send:${id.slice(6)}"]`);
   return !!(S.chat && S.chat.id === id && $('#chatMsg'));
 }
-function msgBanner(id, title, body) {
+function msgBanner(id, title, body, mid) {
   if (chatOnScreen(id)) {
-    if (id.indexOf('topic-') === 0) openThread(id.slice(6), true); // topic chats do not poll, so load the new reply now
+    if (id.indexOf('topic-') === 0) { setJump(mid); openThread(id.slice(6), true); } // topic chats do not poll, so load the new reply now
     return;
   }
   const ph = document.getElementById('phone') || document.body;
   const old = document.getElementById('msgBanner'); if (old) old.remove();
   const el = document.createElement('button'); el.id = 'msgBanner'; el.className = 'homebanner msgbanner';
   el.innerHTML = `${ic('bell')}<span><b>${esc(title || 'New message')}</b><small>${esc(body || '')}</small></span>`;
-  el.onclick = () => { el.remove(); openChatById(id); };
+  el.onclick = () => { el.remove(); document.querySelectorAll('.imgview').forEach((v) => v.remove()); openChatById(id, mid); };
   ph.appendChild(el);
   requestAnimationFrame(() => el.classList.add('on'));
   try {
@@ -1408,7 +1409,7 @@ function renderBugs(d, toEnd) {
     const q = r ? `<div class="quote">${esc(name(r))}: ${esc((r.body || 'Screenshot').slice(0, 80))}</div>` : '';
     const img = m.image_path ? (u ? `<img class="bugimg zoomable" src="${esc(u)}" data-k="${esc(m.image_path)}" alt="Screenshot">` : '<p class="small muted">Screenshot unavailable</p>') : '';
     const act = `<button class="tiny" data-act="reply-to:${m.id}" data-who="${esc(name(m))}">Reply</button>` + (mine ? `<button class="tiny" data-act="bug-del:${m.id}">Delete</button>` : S.admin ? `<button class="tiny" data-act="bug-del:${m.id}">Remove (moderator)</button>` : '');
-    return `<div class="bub${mine ? ' me' : ''}"><div class="who">${esc(name(m))} · ${ago(m.created_at)}</div>${q}${img}${m.body ? `<p>${esc(m.body)}</p>` : ''}${act}</div>`;
+    return `<div class="bub${mine ? ' me' : ''}${String(m.id) === S.jump ? ' flash' : ''}" data-mid="${esc(m.id)}"><div class="who">${esc(name(m))} · ${ago(m.created_at)}</div>${q}${img}${m.body ? `<p>${esc(m.body)}</p>` : ''}${act}</div>`;
   }).join('');
   const pin = LIVE ? `<div class="pinfb"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M16 3l5 5-2 1-3 3 1 5-1 1-4-4-5 5-1-1 5-5-4-4 1-1 5 1 3-3z"/></svg><span class="grow"><b>Tell us how it went</b><br><span class="small muted">Pinned · a short form, about 3 minutes</span></span><button class="btn sm" data-act="feedback">Open form</button></div>` : '';
   const body = pin + '<p class="small muted chatnote">Found a bug or something confusing? Tell us and add a screenshot. Every tester and the team can see this chat, so please hide anything private.</p>' + (list || '<p class="small muted" style="text-align:center">Nothing yet. Be the first.</p>');
@@ -1517,7 +1518,7 @@ async function loadSisterhood() {
   const dm = await sb.rpc('my_dms'); S.dms = dm.error ? [] : (dm.data || []);
   if (LIVE && !S.adminChecked) { const a = await sb.rpc('is_admin'); S.admin = a.data === true; S.adminChecked = true; }
   if (S.tab === 'sisterhood') render();
-  if (S.pendingChat && openChatById(S.pendingChat)) S.pendingChat = null;
+  if (S.pendingChat && openChatById(S.pendingChat, S.pendingJump)) { S.pendingChat = null; S.pendingJump = undefined; }
 }
 
 /* ---------------- sheets ---------------- */
@@ -1739,12 +1740,12 @@ function threadSheet(th, replies, toEnd, urls) {
   const own = th.created_by === S.user.id, byId = Object.fromEntries(replies.map((r) => [r.id, r]));
   const tiny = (act, label, who) => `<button class="tiny" data-act="${act}"${who ? ` data-who="${esc(who)}"` : ''}>${label}</button>`;
   const mod = (kind, id) => (S.admin ? tiny(`mod-del:${kind}:${id}`, 'Remove (moderator)') : '');
-  const bubble = (who, text, ts, mine, actions, quote) => `<div class="bub${mine ? ' me' : ''}"><div class="who">${esc(who)} · ${ago(ts)}</div>${quote || ''}${text ? `<p>${esc(text)}</p>` : ''}${actions}</div>`;
+  const bubble = (who, text, ts, mine, actions, quote, mid) => `<div class="bub${mine ? ' me' : ''}${mid && String(mid) === S.jump ? ' flash' : ''}"${mid ? ` data-mid="${esc(mid)}"` : ''}><div class="who">${esc(who)} · ${ago(ts)}</div>${quote || ''}${text ? `<p>${esc(text)}</p>` : ''}${actions}</div>`;
   const first = bubble(th.author, th.body, th.created_at, own, own ? tiny(`thread-del:${th.id}`, 'Delete') : tiny(`report:thread:${th.id}`, 'Report') + tiny(`dm-start:${th.created_by}:${th.author}`, 'Message') + mod('thread', th.id));
   const priv = !!th.members;
   const list = replies.map((r) => bubble(r.author, r.body, r.created_at, r.created_by === S.user.id,
     tiny(`reply-to:${r.id}`, 'Reply', r.author) + (r.created_by === S.user.id ? tiny(`reply-del:${r.id}:${th.id}`, 'Delete') : tiny(`report:reply:${r.id}`, 'Report') + tiny(`dm-start:${r.created_by}:${r.author}`, 'Message') + mod('reply', r.id)),
-    (r.reply_to && byId[r.reply_to] ? `<div class="quote">${esc(byId[r.reply_to].author)}: ${esc((byId[r.reply_to].body || (byId[r.reply_to].media_path ? 'Photo or video' : '')).slice(0, 80))}</div>` : '') + mediaHTML(r, urls))).join('');
+    (r.reply_to && byId[r.reply_to] ? `<div class="quote">${esc(byId[r.reply_to].author)}: ${esc((byId[r.reply_to].body || (byId[r.reply_to].media_path ? 'Photo or video' : '')).slice(0, 80))}</div>` : '') + mediaHTML(r, urls), r.id)).join('');
   const note = priv ? 'Private topic: only its members see it. You can send photos and videos.' : "Please don't share names, photos or details that identify other people.";
   S.thFile = null;
   openSheet(`${chatHead(esc(th.title), priv ? 'Private' : '', th.author)}
@@ -1778,7 +1779,14 @@ function growIn(el) {
   const max = parseFloat(getComputedStyle(el).maxHeight) || 160, h = el.scrollHeight + 2;
   el.style.height = Math.min(h, max) + 'px'; el.style.overflowY = h > max ? 'auto' : 'hidden';
 }
-function chatToEnd() { const el = $('#sheet .chat'); if (el) el.scrollTop = el.scrollHeight; }
+function chatToEnd() {
+  const el = $('#sheet .chat'); if (!el) return;
+  // after a tap on a notification: keep the tapped message in view instead of the newest one
+  const j = S.jump && el.querySelector(`[data-mid="${CSS.escape(S.jump)}"]`);
+  if (j) { el.scrollTop = Math.max(0, j.offsetTop - el.offsetTop - el.clientHeight / 3); return; }
+  el.scrollTop = el.scrollHeight;
+}
+function setJump(mid) { S.jump = mid ? String(mid) : null; clearTimeout(S.jumpT); if (mid) S.jumpT = setTimeout(() => { S.jump = null; }, 6000); }
 /* a freshly opened chat settles after the sheet slides in and screenshots load, so keep it at the newest message for a moment */
 function chatToEndSoon() {
   chatToEnd(); requestAnimationFrame(chatToEnd); setTimeout(chatToEnd, 150); setTimeout(chatToEnd, 450);
@@ -1809,7 +1817,7 @@ function renderChat(msgs, toEnd) {
     let acts = tiny(`reply-to:${m.id}`, 'Reply', who);
     if (mine) acts += tiny(`chat-edit:${m.id}`, 'Edit') + tiny(`chat-del:${m.id}`, 'Delete');
     else { acts += tiny(`report:${c.kind === 'dm' ? 'dm_msg' : 'event_msg'}:${m.id}`, 'Report'); if (c.kind === 'event') acts += tiny(`dm-start:${m.created_by}:${who}`, 'Message'); if (S.admin && c.kind === 'event') acts += tiny(`mod-del:event_msg:${m.id}`, 'Remove (moderator)'); }
-    return `<div class="bub${mine ? ' me' : ''}"><div class="who">${esc(who)} · ${ago(m.created_at)}${m.edited_at ? ' · edited' : ''}</div>${q}<p>${esc(m.body)}</p>${acts}</div>`;
+    return `<div class="bub${mine ? ' me' : ''}${String(m.id) === S.jump ? ' flash' : ''}" data-mid="${esc(m.id)}"><div class="who">${esc(who)} · ${ago(m.created_at)}${m.edited_at ? ' · edited' : ''}</div>${q}<p>${esc(m.body)}</p>${acts}</div>`;
   }).join('');
   const draft = $('#chatMsg') ? $('#chatMsg').value : '';
   const body = '<p class="small muted chatnote">No links, @handles or phone numbers here. Stay safe and keep chatting in sis. Hold a message to reply, edit or delete it.</p>' + (list || '<p class="small muted" style="text-align:center">No messages yet. Say hello.</p>');
@@ -2555,7 +2563,8 @@ function tick() {
 
 
 /* ---------------- messenger-like chat: keyboard fit, keep the keyboard open, notification taps ---------------- */
-function openChatById(id) {
+function openChatById(id, mid) {
+  if (mid !== undefined) setJump(mid);
   if (id.indexOf('topic-') === 0) {
     if (!LIVE || !S.user) return false;
     const tid = id.slice(6);
@@ -2572,17 +2581,18 @@ function openChatById(id) {
 }
 (function () {
   const m = /msg-([0-9a-f-]{36})/.exec(location.hash);
-  const tp = /#(topic-[0-9a-f-]{36})/.exec(location.hash);
+  const tp = /#(topic-[0-9a-f-]{36})/.exec(location.hash), jm = /[#&]m=([\w-]{1,64})/.exec(location.hash);
+  if (jm) S.pendingJump = jm[1];
   if (m) S.pendingChat = m[1];
   else if (tp) S.pendingChat = tp[1];
   else if (/^#tester\b/.test(location.hash)) S.pendingChat = 'tester';
   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => {
     const d = e.data || {};
-    if (d.type === 'open-chat' && d.id && !openChatById(d.id)) S.pendingChat = d.id;
+    if (d.type === 'open-chat' && d.id) { document.querySelectorAll('.imgview').forEach((v) => v.remove()); if (!openChatById(d.id, d.mid || '')) { S.pendingChat = d.id; S.pendingJump = d.mid || ''; } }
     if (d.type === 'push' && typeof d.tag === 'string' && d.tag.indexOf('home-') === 0) homeBanner(d.tag.slice(5), String(d.body || '').replace(/ is home\.?$/, ''));
     if (d.type === 'push' && typeof d.tag === 'string') {
       const id = d.tag.indexOf('msg-') === 0 ? d.tag.slice(4) : d.tag === 'tester' || d.tag.indexOf('topic-') === 0 ? d.tag : null;
-      if (id && LIVE && S.user) msgBanner(id, d.title, d.body);
+      if (id && LIVE && S.user) msgBanner(id, d.title, d.body, d.mid || '');
     }
   });
   // photos in chats open full screen inside the app (a link opened a browser sheet with the storage address and white edges)

@@ -352,7 +352,7 @@ body.night .hzwalk{color:#1B1535}
 .homebanner svg{width:26px;height:26px;flex:none}
 .homebanner b{display:block;font-size:17px}
 .homebanner small{display:block;opacity:.9}
-.msgbanner{background:var(--accent)}
+.msgbanner{background:var(--accent);position:fixed;z-index:2100}
 .msgbanner small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 
 /* tester chat screenshots */
@@ -484,3 +484,5 @@ video.bugimg{width:100%;background:#000}
 .imgview .imgx{position:absolute;top:calc(env(safe-area-inset-top,0px) + 12px);right:12px;width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.18);color:#fff;display:flex;align-items:center;justify-content:center}
 .imgview .imgx svg{width:22px;height:22px}
 .zoomable{cursor:zoom-in}
+.bub.flash{animation:bubflash 2.4s ease-out}
+@keyframes bubflash{0%,40%{box-shadow:0 0 0 3px var(--accent)}100%{box-shadow:0 0 0 0 transparent}}

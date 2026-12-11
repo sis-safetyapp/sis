@@ -28,12 +28,12 @@ self.addEventListener('push', (e) => {
       icon: 'apple-touch-icon.png',
       badge: 'apple-touch-icon.png',
       requireInteraction: tag.indexOf('sos') === 0,
-      data: { url: d.url || './' },
+      data: { url: d.url || './', mid: d.mid || '' },
     });
     // Tell an open app too: iPhone does not show the banner over the open app.
     try {
       const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-      wins.forEach((c) => c.postMessage({ type: 'push', title: d.title || '', body: d.body || '', tag }));
+      wins.forEach((c) => c.postMessage({ type: 'push', title: d.title || '', body: d.body || '', tag, mid: d.mid || '' }));
     } catch (_) { /* no open app */ }
     // app icon badge: number of alerts still waiting; the app corrects it when opened
     try {
@@ -52,8 +52,10 @@ self.addEventListener('notificationclick', (e) => {
     const tag = e.notification.tag || '';
     // 'msg-<id>' opens that chat, 'tester' opens the Tester chat, 'topic-<id>' opens that topic
     const id = tag.indexOf('msg-') === 0 ? tag.slice(4) : tag === 'tester' || tag.indexOf('topic-') === 0 ? tag : null;
-    for (const c of all) { if ('focus' in c) { if (id) c.postMessage({ type: 'open-chat', id }); return c.focus(); } }
+    const mid = (e.notification.data && e.notification.data.mid) || '';
+    for (const c of all) { if ('focus' in c) { if (id) c.postMessage({ type: 'open-chat', id, mid }); return c.focus(); } }
     const base = ((e.notification.data && e.notification.data.url) || './').split('#')[0];
-    return self.clients.openWindow(id === 'tester' || (id && id.indexOf('topic-') === 0) ? base + '#' + id : id ? base + '#msg-' + id : base);
+    const m = mid ? '&m=' + mid : '';
+    return self.clients.openWindow(id === 'tester' || (id && id.indexOf('topic-') === 0) ? base + '#' + id + m : id ? base + '#msg-' + id + m : base);
   })());
 });
