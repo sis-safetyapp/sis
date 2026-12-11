@@ -765,6 +765,35 @@ function homeBanner(uid, name) {
   try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) { /* unavailable */ }
   setTimeout(() => { el.classList.remove('on'); setTimeout(() => el.remove(), 400); }, 10000);
 }
+// A new chat message while the app is open: iPhone hides the push banner over the open app,
+// so show the sender and text in a card at the top. Tap opens the chat. Nothing shows if
+// that chat is already on screen (it refreshes instead).
+// id: a DM or event id, 'tester', or 'topic-<thread id>'.
+function chatOnScreen(id) {
+  const sh = $('#sheet'); if (!sh || !sh.classList.contains('on')) return false;
+  if (id === 'tester') return !!$('#bugMsg');
+  if (id.indexOf('topic-') === 0) return !!sh.querySelector(`[data-act="reply-send:${id.slice(6)}"]`);
+  return !!(S.chat && S.chat.id === id && $('#chatMsg'));
+}
+function msgBanner(id, title, body) {
+  if (chatOnScreen(id)) {
+    if (id.indexOf('topic-') === 0) openThread(id.slice(6), true); // topic chats do not poll, so load the new reply now
+    return;
+  }
+  const ph = document.getElementById('phone') || document.body;
+  const old = document.getElementById('msgBanner'); if (old) old.remove();
+  const el = document.createElement('button'); el.id = 'msgBanner'; el.className = 'homebanner msgbanner';
+  el.innerHTML = `${ic('bell')}<span><b>${esc(title || 'New message')}</b><small>${esc(body || '')}</small></span>`;
+  el.onclick = () => { el.remove(); openChatById(id); };
+  ph.appendChild(el);
+  requestAnimationFrame(() => el.classList.add('on'));
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain(); o.frequency.value = 880; o.connect(g); g.connect(audioCtx.destination); g.gain.setValueAtTime(0.15, audioCtx.currentTime); g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.3); o.start(); o.stop(audioCtx.currentTime + 0.35);
+  } catch (e) { /* sound unavailable */ }
+  try { navigator.vibrate && navigator.vibrate(150); } catch (e) { /* unavailable */ }
+  setTimeout(() => { el.classList.remove('on'); setTimeout(() => el.remove(), 400); }, 8000);
+}
 function bannersHTML() {
   return alertsList().map(({ kind, key, m }) => {
     const seen = m.lat != null ? `<button class="btn sm white" data-act="see-member:${m.user_id}">${ic('pin')}See on map</button>` : '<span class="small">No location shared</span>';
@@ -1377,7 +1406,7 @@ function renderBugs(d, toEnd) {
     const mine = m.created_by === S.user.id, u = m.image_path ? d.urls[m.image_path] : null;
     const r = m.reply_to && byId[m.reply_to];
     const q = r ? `<div class="quote">${esc(name(r))}: ${esc((r.body || 'Screenshot').slice(0, 80))}</div>` : '';
-    const img = m.image_path ? (u ? `<a href="${esc(u)}" target="_blank" rel="noopener"><img class="bugimg" src="${esc(u)}" data-k="${esc(m.image_path)}" alt="Screenshot"></a>` : '<p class="small muted">Screenshot unavailable</p>') : '';
+    const img = m.image_path ? (u ? `<img class="bugimg zoomable" src="${esc(u)}" data-k="${esc(m.image_path)}" alt="Screenshot">` : '<p class="small muted">Screenshot unavailable</p>') : '';
     const act = `<button class="tiny" data-act="reply-to:${m.id}" data-who="${esc(name(m))}">Reply</button>` + (mine ? `<button class="tiny" data-act="bug-del:${m.id}">Delete</button>` : S.admin ? `<button class="tiny" data-act="bug-del:${m.id}">Remove (moderator)</button>` : '');
     return `<div class="bub${mine ? ' me' : ''}"><div class="who">${esc(name(m))} · ${ago(m.created_at)}</div>${q}${img}${m.body ? `<p>${esc(m.body)}</p>` : ''}${act}</div>`;
   }).join('');
@@ -1704,7 +1733,7 @@ function mediaHTML(r, urls) {
   const u = urls && urls[r.media_path];
   if (!u) return '<p class="small muted">Photo or video unavailable</p>';
   return /^video\//.test(r.media_type || '') ? `<video class="bugimg" src="${esc(u)}" controls playsinline preload="metadata"></video>`
-    : `<a href="${esc(u)}" target="_blank" rel="noopener"><img class="bugimg" src="${esc(u)}" alt="Photo"></a>`;
+    : `<img class="bugimg zoomable" src="${esc(u)}" alt="Photo">`;
 }
 function threadSheet(th, replies, toEnd, urls) {
   const own = th.created_by === S.user.id, byId = Object.fromEntries(replies.map((r) => [r.id, r]));
@@ -2527,6 +2556,12 @@ function tick() {
 
 /* ---------------- messenger-like chat: keyboard fit, keep the keyboard open, notification taps ---------------- */
 function openChatById(id) {
+  if (id.indexOf('topic-') === 0) {
+    if (!LIVE || !S.user) return false;
+    const tid = id.slice(6);
+    (async () => { if (!(S.threads || []).some((t) => t.id === tid)) await loadSisterhood(); openThread(tid, true); })();
+    return true;
+  }
   if (id === 'tester') { if (!LIVE || !S.user) return false; const b = document.createElement('button'); b.dataset.act = 'bug-open'; b.hidden = true; document.body.appendChild(b); b.click(); b.remove(); return true; }
   const dm = (S.dms || []).find((d) => d.id === id);
   const act = dm ? `dm-open:${dm.id}:${dm.other}:${esc(dm.other_name || 'Sister')}` : (S.events || []).some((e) => e.id === id) ? `event-chat:${id}` : null;
@@ -2537,13 +2572,29 @@ function openChatById(id) {
 }
 (function () {
   const m = /msg-([0-9a-f-]{36})/.exec(location.hash);
+  const tp = /#(topic-[0-9a-f-]{36})/.exec(location.hash);
   if (m) S.pendingChat = m[1];
+  else if (tp) S.pendingChat = tp[1];
   else if (/^#tester\b/.test(location.hash)) S.pendingChat = 'tester';
   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => {
     const d = e.data || {};
     if (d.type === 'open-chat' && d.id && !openChatById(d.id)) S.pendingChat = d.id;
     if (d.type === 'push' && typeof d.tag === 'string' && d.tag.indexOf('home-') === 0) homeBanner(d.tag.slice(5), String(d.body || '').replace(/ is home\.?$/, ''));
+    if (d.type === 'push' && typeof d.tag === 'string') {
+      const id = d.tag.indexOf('msg-') === 0 ? d.tag.slice(4) : d.tag === 'tester' || d.tag.indexOf('topic-') === 0 ? d.tag : null;
+      if (id && LIVE && S.user) msgBanner(id, d.title, d.body);
+    }
   });
+  // photos in chats open full screen inside the app (a link opened a browser sheet with the storage address and white edges)
+  document.addEventListener('click', (e) => {
+    const img = e.target.closest && e.target.closest('img.zoomable'); if (!img) return;
+    e.preventDefault(); e.stopPropagation();
+    const ph = document.getElementById('phone') || document.body;
+    const v = document.createElement('div'); v.className = 'imgview'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-label', 'Photo');
+    v.innerHTML = `<img src="${esc(img.currentSrc || img.src)}" alt="${esc(img.alt || 'Photo')}"><button class="imgx" aria-label="Close">${ic('x')}</button>`;
+    v.onclick = () => v.remove();
+    ph.appendChild(v);
+  }, true);
   document.addEventListener('mousedown', (e) => {
     if (e.target.closest('.composer .btn')) e.preventDefault();
   });

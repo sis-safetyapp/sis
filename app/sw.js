@@ -50,10 +50,10 @@ self.addEventListener('notificationclick', (e) => {
   e.waitUntil((async () => {
     const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const tag = e.notification.tag || '';
-    // 'msg-<id>' opens that chat, 'tester' opens the Tester chat
-    const id = tag.indexOf('msg-') === 0 ? tag.slice(4) : tag === 'tester' ? 'tester' : null;
+    // 'msg-<id>' opens that chat, 'tester' opens the Tester chat, 'topic-<id>' opens that topic
+    const id = tag.indexOf('msg-') === 0 ? tag.slice(4) : tag === 'tester' || tag.indexOf('topic-') === 0 ? tag : null;
     for (const c of all) { if ('focus' in c) { if (id) c.postMessage({ type: 'open-chat', id }); return c.focus(); } }
     const base = ((e.notification.data && e.notification.data.url) || './').split('#')[0];
-    return self.clients.openWindow(id === 'tester' ? base + '#tester' : id ? base + '#msg-' + id : base);
+    return self.clients.openWindow(id === 'tester' || (id && id.indexOf('topic-') === 0) ? base + '#' + id : id ? base + '#msg-' + id : base);
   })());
 });
