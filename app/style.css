@@ -472,3 +472,6 @@ body.night .btn.safe { background: #2E8F69; color: #fff; }
   nav.tabs{padding-top:6px;padding-bottom:calc(2px + env(safe-area-inset-bottom,0px))}
 }
 body.homefull .top{background:var(--surface);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:0 2px 10px rgba(30,20,60,.14)}
+.lockic{display:inline-flex;vertical-align:-2px;margin-right:4px;color:var(--muted, inherit)}
+.lockic .i{width:15px;height:15px}
+video.bugimg{width:100%;background:#000}

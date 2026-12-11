@@ -1290,7 +1290,7 @@ function sisterhoodScreen() {
     body = ths.length ? ths.map((th) => {
       const n = (th.thread_replies || []).length, on = pins.has(th.id);
       return `<div class="card ev" data-act="thread-open:${th.id}" role="button" tabindex="0"><div>${avatar(th.author)}</div>
-        <div class="grow stack"><h3>${esc(th.title)}</h3>${th.body ? `<p class="small muted">${esc(th.body.length > 100 ? th.body.slice(0, 100) + '…' : th.body)}</p>` : ''}
+        <div class="grow stack"><h3>${th.members ? `<span class="lockic" aria-label="Private">${ic('lock')}</span>` : ''}${esc(th.title)}</h3>${th.body ? `<p class="small muted">${esc(th.body.length > 100 ? th.body.slice(0, 100) + '…' : th.body)}</p>` : ''}
         <p class="small muted">${esc(th.author)} · ${n ? `${n} ${n === 1 ? 'reply' : 'replies'}` : 'no replies yet'} · ${ago(th.last_reply_at)}</p></div>
         <button class="star${on ? ' on' : ''}" data-act="pin:${th.id}" aria-label="${on ? 'Remove from favourites' : 'Add to favourites'}">${STAR(on)}</button></div>`;
     }).join('') : `<div class="empty">${ic('users')}<b>It is quiet here</b><span class="small">Ask something, share a tip, say hi. Everyone here is kind.</span><button class="btn sm" data-act="new-thread">${ic('plus')}Start a topic</button></div>`;
@@ -1403,6 +1403,13 @@ document.addEventListener('change', (e) => {
   if (!e.target || e.target.id !== 'bugPick') return;
   S.bugFile = (e.target.files && e.target.files[0]) || null;
   const f = $('#bugFile'); if (f) f.textContent = S.bugFile ? 'Screenshot added: ' + S.bugFile.name : '';
+});
+document.addEventListener('change', (e) => {
+  if (!e.target || e.target.id !== 'thPick') return;
+  let f = (e.target.files && e.target.files[0]) || null;
+  if (f && /^video\//.test(f.type) && f.size > TOPIC_MAX) { toast('That video is over 50 MB. Try a shorter one.', 'alert'); f = null; e.target.value = ''; }
+  S.thFile = f;
+  const l = $('#thFile'); if (l) l.textContent = f ? (/^video\//.test(f.type) ? 'Video added: ' : 'Photo added: ') + f.name : '';
 });
 
 /* ---------------- render ---------------- */
@@ -1689,26 +1696,42 @@ function newEventSheet(kind) {
     <button class="btn block" data-act="event-save">Create plan</button>`);
 }
 function replyBarHTML() { return `<div class="replybar" id="replyBar"${S.reply || S.edit ? '' : ' hidden'}>${S.edit ? `Editing your message <button data-act="edit-clear" aria-label="Cancel edit">✕</button>` : S.reply ? `Replying to ${esc(S.reply.who)} <button data-act="reply-clear" aria-label="Cancel reply">✕</button>` : ''}</div>`; }
-function threadSheet(th, replies, toEnd) {
+const TOPIC_BUCKET = 'topic-media', TOPIC_MAX = 50 * 1024 * 1024;
+function mediaHTML(r, urls) {
+  if (!r.media_path) return '';
+  const u = urls && urls[r.media_path];
+  if (!u) return '<p class="small muted">Photo or video unavailable</p>';
+  return /^video\//.test(r.media_type || '') ? `<video class="bugimg" src="${esc(u)}" controls playsinline preload="metadata"></video>`
+    : `<a href="${esc(u)}" target="_blank" rel="noopener"><img class="bugimg" src="${esc(u)}" alt="Photo"></a>`;
+}
+function threadSheet(th, replies, toEnd, urls) {
   const own = th.created_by === S.user.id, byId = Object.fromEntries(replies.map((r) => [r.id, r]));
   const tiny = (act, label, who) => `<button class="tiny" data-act="${act}"${who ? ` data-who="${esc(who)}"` : ''}>${label}</button>`;
   const mod = (kind, id) => (S.admin ? tiny(`mod-del:${kind}:${id}`, 'Remove (moderator)') : '');
   const bubble = (who, text, ts, mine, actions, quote) => `<div class="bub${mine ? ' me' : ''}"><div class="who">${esc(who)} · ${ago(ts)}</div>${quote || ''}${text ? `<p>${esc(text)}</p>` : ''}${actions}</div>`;
   const first = bubble(th.author, th.body, th.created_at, own, own ? tiny(`thread-del:${th.id}`, 'Delete') : tiny(`report:thread:${th.id}`, 'Report') + tiny(`dm-start:${th.created_by}:${th.author}`, 'Message') + mod('thread', th.id));
+  const priv = !!th.members;
   const list = replies.map((r) => bubble(r.author, r.body, r.created_at, r.created_by === S.user.id,
     tiny(`reply-to:${r.id}`, 'Reply', r.author) + (r.created_by === S.user.id ? tiny(`reply-del:${r.id}:${th.id}`, 'Delete') : tiny(`report:reply:${r.id}`, 'Report') + tiny(`dm-start:${r.created_by}:${r.author}`, 'Message') + mod('reply', r.id)),
-    r.reply_to && byId[r.reply_to] ? `<div class="quote">${esc(byId[r.reply_to].author)}: ${esc(byId[r.reply_to].body.slice(0, 80))}</div>` : '')).join('');
-  openSheet(`${chatHead(esc(th.title), '', th.author)}
-    <div class="chat"><p class="small muted chatnote">Please don't share names, photos or details that identify other people.</p>${first}${list || '<p class="small muted" style="text-align:center">No replies yet. Be the first.</p>'}</div>
+    (r.reply_to && byId[r.reply_to] ? `<div class="quote">${esc(byId[r.reply_to].author)}: ${esc((byId[r.reply_to].body || (byId[r.reply_to].media_path ? 'Photo or video' : '')).slice(0, 80))}</div>` : '') + mediaHTML(r, urls))).join('');
+  const note = priv ? 'Private topic: only its members see it. You can send photos and videos.' : "Please don't share names, photos or details that identify other people.";
+  S.thFile = null;
+  openSheet(`${chatHead(esc(th.title), priv ? 'Private' : '', th.author)}
+    <div class="chat"><p class="small muted chatnote">${note}</p>${first}${list || '<p class="small muted" style="text-align:center">No replies yet. Be the first.</p>'}</div>
+    ${priv ? '<p class="small muted" id="thFile"></p>' : ''}
     ${replyBarHTML()}
-    <div class="composer"><textarea id="thReply" class="grow-in" rows="1" maxlength="500" placeholder="Write a reply…" aria-label="Your reply"></textarea><button class="btn" data-act="reply-send:${th.id}">Send</button></div>`);
-  if (toEnd) chatToEnd();
+    <div class="composer">${priv ? `<button class="btn ghost" data-act="th-attach" aria-label="Add a photo or video">${ic('plus')}</button>` : ''}<textarea id="thReply" class="grow-in" rows="1" maxlength="500" placeholder="Write a reply…" aria-label="Your reply"></textarea><button class="btn" data-act="reply-send:${th.id}">Send</button></div>
+    ${priv ? '<input type="file" id="thPick" accept="image/*,video/*" hidden>' : ''}`);
+  if (toEnd) chatToEndSoon();
 }
 async function openThread(id, toEnd) {
   S.reply = null;
   const th = S.threads.find((x) => x.id === id); if (!th) return;
   const r = await sb.from('thread_replies').select('*').eq('thread_id', id).order('created_at'); if (r.error) return fail(r.error);
-  threadSheet(th, r.data || [], toEnd);
+  const rows = r.data || [], urls = {}, paths = rows.map((x) => x.media_path).filter(Boolean);
+  if (paths.length) { const s = await sb.storage.from(TOPIC_BUCKET).createSignedUrls(paths, 3600); (s.data || []).forEach((x) => { if (x && x.signedUrl) urls[x.path] = x.signedUrl; }); }
+  S.thRows = rows;
+  threadSheet(th, rows, toEnd, urls);
 }
 async function fetchChat(c) {
   const r = c.kind === 'dm' ? await sb.from('dm_messages').select('*').eq('dm_id', c.id).order('created_at').limit(300)
@@ -2383,8 +2406,25 @@ document.addEventListener('click', async (e) => {
         const { error } = await sb.from('threads').insert({ created_by: S.user.id, author: S.name, title, body: $('#thBody').value.trim() || null });
         if (error) return fail(error); closeSheet(); S.seg = 'threads'; await loadSisterhood(); toast('Thread posted', 'users'); return;
       }
-      case 'reply-send': { const text = $('#thReply').value.trim(); if (!text) return toast('Write a reply first', 'alert'); const { error } = await sb.from('thread_replies').insert({ thread_id: arg, created_by: S.user.id, author: S.name, body: text, reply_to: S.reply ? S.reply.id : null }); S.reply = null; if (error) return fail(error); await loadSisterhood(); return openThread(arg, true); }
-      case 'reply-del': { const [rid, tid] = arg.split(':'); const { error } = await sb.from('thread_replies').delete().eq('id', rid); if (error) return fail(error); await loadSisterhood(); return openThread(tid); }
+      case 'th-attach': { const p = $('#thPick'); if (p) p.click(); return; }
+      case 'reply-send': {
+        const text = $('#thReply').value.trim(), file = S.thFile;
+        if (!text && !file) return toast('Write a reply first', 'alert');
+        const row = { thread_id: arg, created_by: S.user.id, author: S.name, body: text, reply_to: S.reply ? S.reply.id : null };
+        if (file) {
+          const video = /^video\//.test(file.type);
+          let blob = file, ext = (file.name.split('.').pop() || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'mp4', type = file.type || 'video/mp4';
+          if (!video) { blob = null; try { blob = await shrinkImage(file); } catch (e) { /* unreadable image */ } if (!blob) return toast('Could not read that image', 'alert'); ext = 'jpg'; type = 'image/jpeg'; }
+          if (blob.size > TOPIC_MAX) return toast('That file is over 50 MB', 'alert');
+          row.media_path = `${arg}/${S.user.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`; row.media_type = type;
+          if (video) toast('Uploading the video…', 'clock');
+          const up = await sb.storage.from(TOPIC_BUCKET).upload(row.media_path, blob, { contentType: type }); if (up.error) return fail(up.error);
+        }
+        const { error } = await sb.from('thread_replies').insert(row);
+        if (error) { if (row.media_path) sb.storage.from(TOPIC_BUCKET).remove([row.media_path]); return fail(error); }
+        S.reply = null; S.thFile = null; await loadSisterhood(); return openThread(arg, true);
+      }
+      case 'reply-del': { const [rid, tid] = arg.split(':'); const m = (S.thRows || []).find((x) => x.id === rid); const { error } = await sb.from('thread_replies').delete().eq('id', rid); if (error) return fail(error); if (m && m.media_path) sb.storage.from(TOPIC_BUCKET).remove([m.media_path]); await loadSisterhood(); return openThread(tid); }
       case 'thread-del': { if (!el.dataset.sure) { el.dataset.sure = '1'; el.textContent = 'Tap again to delete this thread and its replies.'; return; } const { error } = await sb.from('threads').delete().eq('id', arg); if (error) return fail(error); closeSheet(); await loadSisterhood(); toast('Thread deleted'); return; }
       case 'event-open': return eventSheet(arg);
       case 'new-event': return newEventSheet(arg);
