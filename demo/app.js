@@ -1392,8 +1392,8 @@ function renderBugs(d, toEnd) {
     const r = m.reply_to && byId[m.reply_to];
     const q = r ? `<div class="quote">${esc(name(r))}: ${esc((r.body || 'Screenshot').slice(0, 80))}</div>` : '';
     const img = m.image_path ? (u ? `<img class="bugimg zoomable" src="${esc(u)}" data-k="${esc(m.image_path)}" alt="Screenshot">` : '<p class="small muted">Screenshot unavailable</p>') : '';
-    const act = `<button class="tiny" data-act="reply-to:${m.id}" data-who="${esc(name(m))}">Reply</button>` + (mine ? `<button class="tiny" data-act="bug-del:${m.id}">Delete</button>` : S.admin ? `<button class="tiny" data-act="bug-del:${m.id}">Remove (moderator)</button>` : '');
-    return `<div class="bub${mine ? ' me' : ''}${String(m.id) === S.jump ? ' flash' : ''}" data-mid="${esc(m.id)}"><div class="who">${esc(name(m))} · ${ago(m.created_at)}</div>${q}${img}${m.body ? `<p>${esc(m.body)}</p>` : ''}${act}</div>`;
+    const act = `<button class="tiny" data-act="reply-to:${m.id}" data-who="${esc(name(m))}">Reply</button>` + (mine ? (m.body ? `<button class="tiny" data-act="bug-edit:${m.id}">Edit</button>` : '') + `<button class="tiny" data-act="bug-del:${m.id}">Delete</button>` : S.admin ? `<button class="tiny" data-act="bug-del:${m.id}">Remove (moderator)</button>` : '');
+    return `<div class="bub${mine ? ' me' : ''}${String(m.id) === S.jump ? ' flash' : ''}" data-mid="${esc(m.id)}"><div class="who">${esc(name(m))} · ${ago(m.created_at)}${m.edited_at ? ' · edited' : ''}</div>${q}${img}${m.body ? `<p>${esc(m.body)}</p>` : ''}${act}</div>`;
   }).join('');
   const pin = LIVE ? `<div class="pinfb"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M16 3l5 5-2 1-3 3 1 5-1 1-4-4-5 5-1-1 5-5-4-4 1-1 5 1 3-3z"/></svg><span class="grow"><b>Tell us how it went</b><br><span class="small muted">Pinned · a short form, about 3 minutes</span></span><button class="btn sm" data-act="feedback">Open form</button></div>` : '';
   const body = pin + '<p class="small muted chatnote">Found a bug or something confusing? Tell us and add a screenshot. Every tester and the team can see this chat, so please hide anything private.</p>' + (list || '<p class="small muted" style="text-align:center">Nothing yet. Be the first.</p>');
@@ -1402,7 +1402,7 @@ function renderBugs(d, toEnd) {
     <div class="chat">${body}</div>
     <p class="small muted" id="bugFile">${S.bugFile ? 'Screenshot added: ' + esc(S.bugFile.name) : ''}</p>
     ${replyBarHTML()}
-    <div class="composer"><button class="btn ghost" data-act="bug-attach" aria-label="Add a screenshot">${ic('plus')}</button><textarea id="bugMsg" class="grow-in" rows="1" maxlength="500" placeholder="What happened?" aria-label="Message"></textarea><button class="btn" data-act="bug-send">Send</button></div>
+    <div class="composer"><button class="btn ghost" data-act="bug-attach" aria-label="Add a screenshot">${ic('plus')}</button><textarea id="bugMsg" class="grow-in" rows="1" maxlength="2000" placeholder="What happened?" aria-label="Message"></textarea><button class="btn" data-act="bug-send">Send</button></div>
     <input type="file" id="bugPick" accept="image/*" hidden>`);
   const inp = $('#bugMsg'); if (inp && draft) { inp.value = draft; growIn(inp); }
   S.bugSig = d.rows.map((m) => m.id).join(',');
@@ -1724,24 +1724,24 @@ function threadSheet(th, replies, toEnd, urls) {
   const own = th.created_by === S.user.id, byId = Object.fromEntries(replies.map((r) => [r.id, r]));
   const tiny = (act, label, who) => `<button class="tiny" data-act="${act}"${who ? ` data-who="${esc(who)}"` : ''}>${label}</button>`;
   const mod = (kind, id) => (S.admin ? tiny(`mod-del:${kind}:${id}`, 'Remove (moderator)') : '');
-  const bubble = (who, text, ts, mine, actions, quote, mid) => `<div class="bub${mine ? ' me' : ''}${mid && String(mid) === S.jump ? ' flash' : ''}"${mid ? ` data-mid="${esc(mid)}"` : ''}><div class="who">${esc(who)} · ${ago(ts)}</div>${quote || ''}${text ? `<p>${esc(text)}</p>` : ''}${actions}</div>`;
+  const bubble = (who, text, ts, mine, actions, quote, mid, ed) => `<div class="bub${mine ? ' me' : ''}${mid && String(mid) === S.jump ? ' flash' : ''}"${mid ? ` data-mid="${esc(mid)}"` : ''}><div class="who">${esc(who)} · ${ago(ts)}${ed ? ' · edited' : ''}</div>${quote || ''}${text ? `<p>${esc(text)}</p>` : ''}${actions}</div>`;
   const first = bubble(th.author, th.body, th.created_at, own, own ? tiny(`thread-del:${th.id}`, 'Delete') : tiny(`report:thread:${th.id}`, 'Report') + tiny(`dm-start:${th.created_by}:${th.author}`, 'Message') + mod('thread', th.id));
   const priv = !!th.members;
   const list = replies.map((r) => bubble(r.author, r.body, r.created_at, r.created_by === S.user.id,
-    tiny(`reply-to:${r.id}`, 'Reply', r.author) + (r.created_by === S.user.id ? tiny(`reply-del:${r.id}:${th.id}`, 'Delete') : tiny(`report:reply:${r.id}`, 'Report') + tiny(`dm-start:${r.created_by}:${r.author}`, 'Message') + mod('reply', r.id)),
-    (r.reply_to && byId[r.reply_to] ? `<div class="quote">${esc(byId[r.reply_to].author)}: ${esc((byId[r.reply_to].body || (byId[r.reply_to].media_path ? 'Photo or video' : '')).slice(0, 80))}</div>` : '') + mediaHTML(r, urls), r.id)).join('');
+    tiny(`reply-to:${r.id}`, 'Reply', r.author) + (r.created_by === S.user.id ? (r.body ? tiny(`reply-edit:${r.id}`, 'Edit') : '') + tiny(`reply-del:${r.id}:${th.id}`, 'Delete') : tiny(`report:reply:${r.id}`, 'Report') + tiny(`dm-start:${r.created_by}:${r.author}`, 'Message') + mod('reply', r.id)),
+    (r.reply_to && byId[r.reply_to] ? `<div class="quote">${esc(byId[r.reply_to].author)}: ${esc((byId[r.reply_to].body || (byId[r.reply_to].media_path ? 'Photo or video' : '')).slice(0, 80))}</div>` : '') + mediaHTML(r, urls), r.id, r.edited_at)).join('');
   const note = priv ? 'Private topic: only its members see it. You can send photos and videos.' : "Please don't share names, photos or details that identify other people.";
   S.thFile = null;
   openSheet(`${chatHead(esc(th.title), priv ? 'Private' : '', th.author)}
     <div class="chat"><p class="small muted chatnote">${note}</p>${first}${list || '<p class="small muted" style="text-align:center">No replies yet. Be the first.</p>'}</div>
     ${priv ? '<p class="small muted" id="thFile"></p>' : ''}
     ${replyBarHTML()}
-    <div class="composer">${priv ? `<button class="btn ghost" data-act="th-attach" aria-label="Add a photo or video">${ic('plus')}</button>` : ''}<textarea id="thReply" class="grow-in" rows="1" maxlength="500" placeholder="Write a reply…" aria-label="Your reply"></textarea><button class="btn" data-act="reply-send:${th.id}">Send</button></div>
+    <div class="composer">${priv ? `<button class="btn ghost" data-act="th-attach" aria-label="Add a photo or video">${ic('plus')}</button>` : ''}<textarea id="thReply" class="grow-in" rows="1" maxlength="2000" placeholder="Write a reply…" aria-label="Your reply"></textarea><button class="btn" data-act="reply-send:${th.id}">Send</button></div>
     ${priv ? '<input type="file" id="thPick" accept="image/*,video/*" hidden>' : ''}`);
   if (toEnd) chatToEndSoon();
 }
 async function openThread(id, toEnd) {
-  S.reply = null;
+  S.reply = null; S.edit = null;
   const th = S.threads.find((x) => x.id === id); if (!th) return;
   const r = await sb.from('thread_replies').select('*').eq('thread_id', id).order('created_at'); if (r.error) return fail(r.error);
   const rows = r.data || [], urls = {}, paths = rows.map((x) => x.media_path).filter(Boolean);
@@ -1809,7 +1809,7 @@ function renderChat(msgs, toEnd) {
   if (live) updateChatList(body, toEnd); else openSheet(`${chatHead(esc(c.title), esc(c.sub || ''), c.kind === 'dm' ? c.title : '', c.kind === 'dm' ? `<button class="btn ghost sm" data-act="dm-block:${c.other}">Block</button>` : '')}
     <div class="chat">${body}</div>
     ${replyBarHTML()}
-    <div class="composer"><textarea id="chatMsg" class="grow-in" rows="1" maxlength="1000" placeholder="Write a message…" aria-label="Your message"></textarea><button class="btn" data-act="chat-send">Send</button></div>`);
+    <div class="composer"><textarea id="chatMsg" class="grow-in" rows="1" maxlength="2000" placeholder="Write a message…" aria-label="Your message"></textarea><button class="btn" data-act="chat-send">Send</button></div>`);
   if (!live) { if (draft) { $('#chatMsg').value = draft; growIn($('#chatMsg')); } chatToEndSoon(); S.chatShown = c.id; }
   clearInterval(S.chatT);
   S.chatT = setInterval(async () => {
@@ -2237,6 +2237,14 @@ document.addEventListener('click', async (e) => {
       case 'bug-attach': { const p = $('#bugPick'); if (p) p.click(); return; }
       case 'bug-send': {
         const inp = $('#bugMsg'), text = ((inp && inp.value) || '').trim(), file = S.bugFile;
+        if (S.edit && S.edit.kind === 'bug') {
+          const m = (S.bugRows || []).find((x) => x.id === S.edit.id);
+          if (!text && !(m && m.image_path)) return toast('Write a message first', 'alert');
+          const { data, error } = await sb.from('bug_messages').update({ body: text }).eq('id', S.edit.id).select('id'); if (error) return fail(error);
+          if (!data || !data.length) return toast('Could not edit this message', 'alert');
+          S.edit = null; if (inp) { inp.value = ''; growIn(inp); }
+          const d = await fetchBugs(); if (d) renderBugs(d); const bar = $('#replyBar'); if (bar) { bar.hidden = true; bar.innerHTML = ''; } toast('Message updated', 'check'); return;
+        }
         if (!text && !file) return toast('Write a message or add a screenshot', 'alert');
         let path = null;
         if (file) {
@@ -2371,7 +2379,13 @@ document.addEventListener('click', async (e) => {
         const bar = $('#replyBar'); if (bar) { bar.hidden = false; bar.innerHTML = 'Editing your message <button data-act="edit-clear" aria-label="Cancel edit">✕</button>'; }
         const inp = $('#chatMsg'); if (inp) { inp.value = m.body; growIn(inp); inp.focus(); } return;
       }
-      case 'edit-clear': { S.edit = null; const inp = $('#chatMsg'); if (inp) { inp.value = ''; growIn(inp); } const bar = $('#replyBar'); if (bar) { bar.hidden = true; bar.innerHTML = ''; } return; }
+      case 'bug-edit': case 'reply-edit': {
+        const m = ((a === 'bug-edit' ? S.bugRows : S.thRows) || []).find((x) => x.id === arg); if (!m) return;
+        S.edit = { id: arg, kind: a === 'bug-edit' ? 'bug' : 'reply' }; S.reply = null;
+        const bar = $('#replyBar'); if (bar) { bar.hidden = false; bar.innerHTML = 'Editing your message <button data-act="edit-clear" aria-label="Cancel edit">✕</button>'; }
+        const inp = $(a === 'bug-edit' ? '#bugMsg' : '#thReply'); if (inp) { inp.value = m.body || ''; growIn(inp); inp.focus(); } return;
+      }
+      case 'edit-clear': { S.edit = null; const inp = $('#chatMsg') || $('#bugMsg') || $('#thReply'); if (inp) { inp.value = ''; growIn(inp); } const bar = $('#replyBar'); if (bar) { bar.hidden = true; bar.innerHTML = ''; } return; }
       case 'chat-more': { const r = el.closest('.crow'), was = r.classList.contains('open'); document.querySelectorAll('.crow.open').forEach((x) => x.classList.remove('open')); if (!was) r.classList.add('open'); return; }
       case 'chat-arch': { const was = chatSt(arg).a; chatPut(arg, { a: was ? null : Date.now(), p: null }); render(); toast(was ? 'Moved back to chats' : 'Archived. A new message brings it back.', 'check'); return; }
       case 'chat-del-row': { if (!el.dataset.sure) { el.dataset.sure = '1'; el.textContent = 'Sure?'; return; } chatPut(arg, { d: Date.now(), a: null }); render(); toast('Chat deleted for you', 'check'); return; }
@@ -2432,6 +2446,13 @@ document.addEventListener('click', async (e) => {
       case 'th-attach': { const p = $('#thPick'); if (p) p.click(); return; }
       case 'reply-send': {
         const text = $('#thReply').value.trim(), file = S.thFile;
+        if (S.edit && S.edit.kind === 'reply') {
+          const m = (S.thRows || []).find((x) => x.id === S.edit.id);
+          if (!text && !(m && m.media_path)) return toast('Write a reply first', 'alert');
+          const { data, error } = await sb.from('thread_replies').update({ body: text }).eq('id', S.edit.id).select('id'); if (error) return fail(error);
+          if (!data || !data.length) return toast('Could not edit this message', 'alert');
+          await loadSisterhood(); await openThread(arg); toast('Message updated', 'check'); return;
+        }
         if (!text && !file) return toast('Write a reply first', 'alert');
         const row = { thread_id: arg, created_by: S.user.id, author: S.name, body: text, reply_to: S.reply ? S.reply.id : null };
         if (file) {
