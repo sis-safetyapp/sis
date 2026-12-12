@@ -986,7 +986,7 @@ function updateHzMap() {
   if (hm) L.marker([hm.lat, hm.lng], { icon: L.divIcon({ className: '', iconSize: [0, 0], html: `<div class="mk"><span class="pd hzpin" style="background:var(--accent)">${ic('home')}</span></div>` }), interactive: false }).addTo(M.layer);
   for (const h of hzLive()) {
     const k = HZ[h.kind] || HZ.other;
-    const icon = L.divIcon({ className: '', iconSize: [0, 0], html: `<div class="mk"><span class="pd hzpin" style="background:${k.color}">${ic(k.icon)}</span></div>` });
+    const icon = L.divIcon({ className: '', iconSize: [0, 0], html: `<div class="mk"><span class="hzsym" style="color:${k.color}">${ic(k.icon)}</span></div>` });
     L.marker([h.lat, h.lng], { icon, title: k.label }).on('click', () => hzInfoSheet(h.id)).addTo(M.layer);
   }
 }
