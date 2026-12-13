@@ -405,7 +405,7 @@ function renderWelcome(user) {
   const head = `<div class="logo-big">${LOGO(120, 86)}</div>
     <div class="stack"><p class="eyebrow">Sis · beta</p><h1>Step out bravely, with people you trust</h1>
     <p class="muted">Check in on each other, pick places other women rate as safe, and find your circle.</p></div>`;
-  const beta = `<div class="note info">${ic('shieldok')}<span>This is a test version. sis. is not an emergency service: if you are in danger, call 112.</span></div><p class="small muted">By continuing you agree to our <a href="../privacy/" target="_blank" rel="noopener">privacy policy</a>.</p>`;
+  const beta = `<div class="note info">${ic('shieldok')}<span>This is a test version. sis. is not an emergency service: if you are in danger, call 112.</span></div><p class="small muted">By continuing you confirm you are 18 or older and agree to our <a href="../terms/" target="_blank" rel="noopener">terms of use</a> and <a href="../privacy/" target="_blank" rel="noopener">privacy policy</a>.</p>`;
   if (!user) {
     $('#main').innerHTML = `<section class="screen" style="padding-top:12px">${head}
     <button class="btn block" data-act="google">Continue with Google</button>${beta}</section>`;
@@ -515,9 +515,10 @@ async function afterAuth(user) {
   const join = new URLSearchParams(location.search).get('join') || ls.get('pendingJoin');
   ls.set('pendingJoin', '');
   if (LIVE) history.replaceState(null, '', `${location.pathname}?live=1`);
-  if (join) await joinGroup(join);
   $('#tabs').hidden = false;
   render();
+  // A circle link only opens the join sheet: joining shares your location with strangers, so it always needs a tap
+  if (join) joinSheet(join);
   setTimeout(maybeTour, 900);
   const me = myRow();
   if (me && me.sharing) startSharing(true);
@@ -575,7 +576,8 @@ async function createGroup(name, hours) {
 }
 async function joinGroup(code) {
   const { data, error } = await sb.rpc('join_group', { p_code: code, p_member_name: S.name, p_phone: S.phone || null });
-  if (error) { toast(error.message.includes('code not found') ? 'That code does not exist. Check it with your friend.' : error.message, 'alert'); return; }
+  if (error) { toast(/too_many_attempts/.test(error.message) ? 'Too many tries. Please wait an hour and check the code with your friend.' : error.message.includes('code not found') ? 'That code does not exist. Check it with your friend.' : error.message, 'alert'); return; }
+  if (!data || !data.id) { toast('That code does not exist. Check it with your friend.', 'alert'); return; }
   if (!S.groups.find((g) => g.id === data.id)) S.groups.push(data);
   await selectGroup(data.id); closeSheet(); render(); toast(`You joined ${data.name}`, 'users'); maybeAskPhone();
 }
@@ -1361,6 +1363,7 @@ function meScreen() {
     </div></div>
     <div class="list">
       <a class="item" href="../privacy/" target="_blank" rel="noopener"><span class="grow"><span class="t">Privacy policy</span><br><span class="s">What we keep and how to delete it</span></span></a>
+      <a class="item" href="../terms/" target="_blank" rel="noopener"><span class="grow"><span class="t">Terms of use</span><br><span class="s">Community rules, moderation and appeals</span></span></a>
       ${LIVE ? '<button class="item" data-act="invite-open"><span class="grow"><span class="t">Invite a sister</span><br><span class="s">Share a personal invite link</span></span></button>' : ''}
 
       ${LIVE ? '<button class="item" data-act="tour-replay"><span class="grow"><span class="t">Show tips again</span><br><span class="s">Seven quick tips, about a minute</span></span></button>' : ''}
@@ -1520,9 +1523,10 @@ function newGroupSheet() {
     <p class="small muted">A temporary circle ends by itself, and location sharing stops with it.</p>
     <button class="btn block" data-act="group-create">${ic('users')}Create and invite</button>`);
 }
-function joinSheet() {
+function joinSheet(code = '') {
   openSheet(`${sheetHead('Join a circle')}
-    <div class="field"><label for="jCode">Invite code</label><input id="jCode" maxlength="6" autocapitalize="characters" placeholder="e.g. 7F3A9C" style="text-transform:uppercase;letter-spacing:.15em;font-weight:700"></div>
+    <div class="field"><label for="jCode">Invite code</label><input id="jCode" maxlength="6" autocapitalize="characters" placeholder="e.g. 7F3A9C" value="${esc(String(code).slice(0, 6).toUpperCase())}" style="text-transform:uppercase;letter-spacing:.15em;font-weight:700"></div>
+    <p class="small muted">Only join circles of people you know and trust. Members see your name and phone, and your location whenever you share it.</p>
     <button class="btn block" data-act="group-join-go">Join</button>`);
 }
 /* one circle: who is in it, make it active, invite, leave; the creator can rename, delete and remove people */
@@ -1722,7 +1726,7 @@ function mediaHTML(r, urls) {
 }
 function threadSheet(th, replies, toEnd, urls) {
   const own = th.created_by === S.user.id, byId = Object.fromEntries(replies.map((r) => [r.id, r]));
-  const tiny = (act, label, who) => `<button class="tiny" data-act="${act}"${who ? ` data-who="${esc(who)}"` : ''}>${label}</button>`;
+  const tiny = (act, label, who) => `<button class="tiny" data-act="${esc(act)}"${who ? ` data-who="${esc(who)}"` : ''}>${label}</button>`;
   const mod = (kind, id) => (S.admin ? tiny(`mod-del:${kind}:${id}`, 'Remove (moderator)') : '');
   const bubble = (who, text, ts, mine, actions, quote, mid, ed) => `<div class="bub${mine ? ' me' : ''}${mid && String(mid) === S.jump ? ' flash' : ''}"${mid ? ` data-mid="${esc(mid)}"` : ''}><div class="who">${esc(who)} · ${ago(ts)}${ed ? ' · edited' : ''}</div>${quote || ''}${text ? `<p>${esc(text)}</p>` : ''}${actions}</div>`;
   const first = bubble(th.author, th.body, th.created_at, own, own ? tiny(`thread-del:${th.id}`, 'Delete') : tiny(`report:thread:${th.id}`, 'Report') + tiny(`dm-start:${th.created_by}:${th.author}`, 'Message') + mod('thread', th.id));
@@ -1794,7 +1798,7 @@ function renderChat(msgs, toEnd) {
   const c = S.chat; c.n = msgs.length; chatPut(c.id, { s: Date.now() });
   const byId = Object.fromEntries(msgs.map((m) => [m.id, m]));
   S.chatMsgs = byId;
-  const tiny = (act, label, who) => `<button class="tiny" data-act="${act}"${who ? ` data-who="${esc(who)}"` : ''}>${label}</button>`;
+  const tiny = (act, label, who) => `<button class="tiny" data-act="${esc(act)}"${who ? ` data-who="${esc(who)}"` : ''}>${label}</button>`;
   const list = msgs.map((m) => {
     const mine = m.created_by === S.user.id, who = c.kind === 'dm' ? (mine ? 'You' : c.title) : (m.author || 'Sister');
     const q = m.reply_to && byId[m.reply_to] ? `<div class="quote">${esc(c.kind === 'dm' ? (byId[m.reply_to].created_by === S.user.id ? 'You' : c.title) : (byId[m.reply_to].author || 'Sister'))}: ${esc(byId[m.reply_to].body.slice(0, 80))}</div>` : '';
