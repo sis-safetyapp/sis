@@ -111,6 +111,8 @@ window.addEventListener('popstate', () => {
 const sheetHead = (title) => `<div class="row between"><h2>${title}</h2><button class="btn ghost sm" data-act="close" aria-label="Close">${ic('x')}</button></div>`;
 function fail(e) {
   console.error(e);
+  if (e && e.code === 'P0001' && /rate_limited/.test(e.message || '')) { toast(e.hint === 'minute' ? 'Slow down a little, sis. Try again in a minute.' : e.hint === 'hour' ? "You've posted a lot this hour. Please try again later." : "You've reached today's limit. Please try again tomorrow.", 'clock'); return; }
+  if (e && e.code === 'P0001' && /^blocked$/.test(e.message || '')) { toast("You can't message each other: one of you blocked the other.", 'lock'); return; }
   if (e && e.code === '23503' && /profiles_id_fkey/.test(e.message || '')) { toast('Your sign-in is out of date. Signing you out.', 'alert'); sb.auth.signOut().finally(() => setTimeout(() => location.reload(), 1200)); return; }
   toast('Something went wrong. Please try again, or write to us at yoursis.app@gmail.com', 'alert');
 }
@@ -449,6 +451,29 @@ function renderInvite(user) {
     <p class="small muted">No code yet? Ask the sister who invited you, or write to us at <a href="mailto:yoursis.app@gmail.com?subject=sis.%20invite">yoursis.app@gmail.com</a>.</p>
     <button class="btn ghost block" data-act="invite-out">Sign out</button></section>`;
 }
+/* ---------------- moderation: warnings and paused accounts ---------------- */
+async function myModeration() {
+  if (!LIVE) return [];
+  const r = await sb.rpc('my_moderation'); return r.error ? [] : (r.data || []);
+}
+const fmtDay = (ts) => new Date(ts).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+function renderPaused(p) {
+  $('#tabs').hidden = true;
+  $('#main').innerHTML = `<section class="screen" style="padding-top:12px"><div class="logo-big">${LOGO(120, 86)}</div>
+    <div class="stack"><p class="eyebrow">sis. team</p><h1>Your account is paused</h1>
+    <p class="muted">${p.until ? `Until ${esc(fmtDay(p.until))}.` : 'Until the team reviews it again.'} While it is paused you can't use sis., and your location is not shared.</p></div>
+    <div class="note info">${ic('alert')}<span><b>Reason:</b> ${esc(p.reason)}</span></div>
+    <p class="small muted">Think this is a mistake? Write to us and tell us why. We reply to every appeal within 14 days. See section 4 of our <a href="../terms/" target="_blank" rel="noopener">terms of use</a>.</p>
+    <a class="btn block" href="mailto:yoursis.app@gmail.com?subject=${encodeURIComponent('Appeal: paused sis. account')}">Appeal by email</a>
+    <button class="btn ghost block" data-act="invite-out">Sign out</button></section>`;
+}
+function warningSheet(w) {
+  openSheet(`${sheetHead('A note from the sis. team')}
+    <p class="muted">One of your posts or messages went against our community rules, so we're letting you know before anything else happens.</p>
+    <div class="note info">${ic('alert')}<span><b>Reason:</b> ${esc(w.reason)}</span></div>
+    <p class="small muted">If it happens again, we may pause your account. Questions, or think we got it wrong? Write to <a href="mailto:yoursis.app@gmail.com">yoursis.app@gmail.com</a>. Read the <a href="../terms/" target="_blank" rel="noopener">community rules</a>.</p>
+    <button class="btn block" data-act="warn-ack:${esc(w.id)}">I understand</button>`);
+}
 async function doInvite() {
   const code = ($('#invCode').value || '').trim();
   if (!code) return toast('Enter your invite code', 'alert');
@@ -521,7 +546,7 @@ async function afterAuth(user) {
         if (!r.error && r.data === true) { ok = true; profP = Promise.resolve(sb.from('profiles').select('name, phone').eq('id', user.id).maybeSingle()); }
         else if (r.error && r.error.code !== 'P0001') throw r.error;
       }
-      if (ok === false) return renderInvite(user);
+      if (ok === false) { const mod = await myModeration(); const p = mod.find((x) => x.kind === 'suspension'); return p ? renderPaused(p) : renderInvite(user); }
     }
     if (accErr && accErr.code !== 'PGRST202' && accErr.code !== '42883') throw accErr;
   }
@@ -538,6 +563,7 @@ async function afterAuth(user) {
   // A circle link only opens the join sheet: joining shares your location with strangers, so it always needs a tap
   if (join) joinSheet(join);
   setTimeout(maybeTour, 900);
+  if (LIVE) myModeration().then((m) => { const w = m.find((x) => x.kind === 'warning'); if (w) setTimeout(() => warningSheet(w), 1200); });
   const me = myRow();
   if (me && me.sharing) startSharing(true);
   setInterval(tick, 1000);
@@ -1441,6 +1467,8 @@ function meScreen() {
       <a class="item" href="../terms/" target="_blank" rel="noopener"><span class="grow"><span class="t">Terms of use</span><br><span class="s">Community rules, moderation and appeals</span></span></a>
       ${LIVE ? '<button class="item" data-act="invite-open"><span class="grow"><span class="t">Invite a sister</span><br><span class="s">Share a personal invite link</span></span></button>' : ''}
 
+      ${LIVE ? '<button class="item" data-act="blocked-open"><span class="grow"><span class="t">Blocked people</span><br><span class="s">See who you blocked, or unblock</span></span></button>' : ''}
+      ${LIVE && S.admin ? '<button class="item" data-act="mod-open"><span class="grow"><span class="t">Reports (team)</span><br><span class="s">Review reports, warn or pause accounts</span></span></button>' : ''}
       ${LIVE ? '<button class="item" data-act="tour-replay"><span class="grow"><span class="t">Show tips again</span><br><span class="s">Seven quick tips, about a minute</span></span></button>' : ''}
       ${LIVE ? '<button class="item" data-act="feedback"><span class="grow"><span class="t">Send feedback</span><br><span class="s">A short form, about 3 minutes</span></span></button>' : '<a class="item" href="https://tally.so/r/4a7DrO" target="_blank" rel="noopener"><span class="grow"><span class="t">Tell us what you think</span><br><span class="s">Short and optional, it helps us a lot</span></span></a>'}
       <a class="item" href="mailto:yoursis.app@gmail.com"><span class="grow"><span class="t">Contact us</span><br><span class="s">yoursis.app@gmail.com</span></span></a>
@@ -1569,6 +1597,12 @@ async function loadPlaces() {
   S.places = data || []; S.placesAt = Date.now();
   if (S.tab === 'places') { $('#placeList').innerHTML = placeListHTML(); updatePlacesMap(); }
 }
+/* people I blocked: their topics, replies and event messages are hidden from me */
+async function loadBlocks() {
+  if (!LIVE) { S.blocked = S.blocked || []; return; }
+  const r = await sb.rpc('my_blocks'); S.blocked = r.error ? (S.blocked || []) : (r.data || []);
+}
+const isBlocked = (uid) => !!uid && uid !== (S.user && S.user.id) && (S.blocked || []).some((b) => b.user_id === uid);
 async function loadSisterhood() {
   const [e, th] = await Promise.all([
     sb.from('events').select('*, event_members(user_id, name)').order('starts_at').limit(100),
@@ -1580,6 +1614,8 @@ async function loadSisterhood() {
   const pn = await sb.from('thread_pins').select('thread_id'); S.pins = new Set((pn.data || []).map((x) => x.thread_id));
   const dm = await sb.rpc('my_dms'); S.dms = dm.error ? [] : (dm.data || []);
   if (LIVE && !S.adminChecked) { const a = await sb.rpc('is_admin'); S.admin = a.data === true; S.adminChecked = true; }
+  await loadBlocks();
+  S.threads = S.threads.filter((t) => !isBlocked(t.created_by));
   if (S.tab === 'sisterhood') render();
   if (S.pendingChat && openChatById(S.pendingChat, S.pendingJump)) { S.pendingChat = null; S.pendingJump = undefined; }
 }
@@ -1808,11 +1844,12 @@ function threadSheet(th, replies, toEnd, urls) {
   const own = th.created_by === S.user.id, byId = Object.fromEntries(replies.map((r) => [r.id, r]));
   const tiny = (act, label, who) => `<button class="tiny" data-act="${esc(act)}"${who ? ` data-who="${esc(who)}"` : ''}>${label}</button>`;
   const mod = (kind, id) => (S.admin ? tiny(`mod-del:${kind}:${id}`, 'Remove (moderator)') : '');
+  const person = (uid, who) => (LIVE && uid ? tiny(`report:user:${uid}`, 'Report person') + tiny(`person-block:${uid}`, 'Block', who) : '');
   const bubble = (who, text, ts, mine, actions, quote, mid, ed) => `<div class="bub${mine ? ' me' : ''}${mid && String(mid) === S.jump ? ' flash' : ''}"${mid ? ` data-mid="${esc(mid)}"` : ''}><div class="who">${esc(who)} · ${ago(ts)}${ed ? ' · edited' : ''}</div>${quote || ''}${text ? `<p>${esc(text)}</p>` : ''}${actions}</div>`;
-  const first = bubble(th.author, th.body, th.created_at, own, own ? tiny(`thread-del:${th.id}`, 'Delete') : tiny(`report:thread:${th.id}`, 'Report') + tiny(`dm-start:${th.created_by}:${th.author}`, 'Message') + mod('thread', th.id));
+  const first = bubble(th.author, th.body, th.created_at, own, own ? tiny(`thread-del:${th.id}`, 'Delete') : tiny(`report:thread:${th.id}`, 'Report') + tiny(`dm-start:${th.created_by}:${th.author}`, 'Message') + person(th.created_by, th.author) + mod('thread', th.id));
   const priv = !!th.members;
   const list = replies.map((r) => bubble(r.author, r.body, r.created_at, r.created_by === S.user.id,
-    tiny(`reply-to:${r.id}`, 'Reply', r.author) + (r.created_by === S.user.id ? (r.body ? tiny(`reply-edit:${r.id}`, 'Edit') : '') + tiny(`reply-del:${r.id}:${th.id}`, 'Delete') : tiny(`report:reply:${r.id}`, 'Report') + tiny(`dm-start:${r.created_by}:${r.author}`, 'Message') + mod('reply', r.id)),
+    tiny(`reply-to:${r.id}`, 'Reply', r.author) + (r.created_by === S.user.id ? (r.body ? tiny(`reply-edit:${r.id}`, 'Edit') : '') + tiny(`reply-del:${r.id}:${th.id}`, 'Delete') : tiny(`report:reply:${r.id}`, 'Report') + tiny(`dm-start:${r.created_by}:${r.author}`, 'Message') + person(r.created_by, r.author) + mod('reply', r.id)),
     (r.reply_to && byId[r.reply_to] ? `<div class="quote">${esc(byId[r.reply_to].author)}: ${esc((byId[r.reply_to].body || (byId[r.reply_to].media_path ? 'Photo or video' : '')).slice(0, 80))}</div>` : '') + mediaHTML(r, urls), r.id, r.edited_at)).join('');
   const note = priv ? 'Private topic: only its members see it. You can send photos and videos.' : "Please don't share names, photos or details that identify other people.";
   S.thFile = null;
@@ -1831,13 +1868,13 @@ async function openThread(id, toEnd) {
   const rows = r.data || [], urls = {}, paths = rows.map((x) => x.media_path).filter(Boolean);
   if (paths.length) { const s = await sb.storage.from(TOPIC_BUCKET).createSignedUrls(paths, 3600); (s.data || []).forEach((x) => { if (x && x.signedUrl) urls[x.path] = x.signedUrl; }); }
   S.thRows = rows;
-  threadSheet(th, rows, toEnd, urls);
+  threadSheet(th, rows.filter((x) => !isBlocked(x.created_by)), toEnd, urls);
 }
 async function fetchChat(c) {
   const r = c.kind === 'dm' ? await sb.from('dm_messages').select('*').eq('dm_id', c.id).order('created_at').limit(300)
     : await sb.from('event_messages').select('*').eq('event_id', c.id).order('created_at').limit(300);
   if (r.error) { fail(r.error); return null; }
-  const cut = chatSt(c.id).d, data = r.data || [];
+  const cut = chatSt(c.id).d, data = (r.data || []).filter((m) => c.kind === 'dm' || !isBlocked(m.created_by));
   return cut ? data.filter((m) => new Date(m.created_at).getTime() > cut) : data;
 }
 /* chat inputs grow with the text, up to the CSS max-height, then scroll */
@@ -1884,13 +1921,13 @@ function renderChat(msgs, toEnd) {
     const q = m.reply_to && byId[m.reply_to] ? `<div class="quote">${esc(c.kind === 'dm' ? (byId[m.reply_to].created_by === S.user.id ? 'You' : c.title) : (byId[m.reply_to].author || 'Sister'))}: ${esc(byId[m.reply_to].body.slice(0, 80))}</div>` : '';
     let acts = tiny(`reply-to:${m.id}`, 'Reply', who);
     if (mine) acts += tiny(`chat-edit:${m.id}`, 'Edit') + tiny(`chat-del:${m.id}`, 'Delete');
-    else { acts += tiny(`report:${c.kind === 'dm' ? 'dm_msg' : 'event_msg'}:${m.id}`, 'Report'); if (c.kind === 'event') acts += tiny(`dm-start:${m.created_by}:${who}`, 'Message'); if (S.admin && c.kind === 'event') acts += tiny(`mod-del:event_msg:${m.id}`, 'Remove (moderator)'); }
+    else { acts += tiny(`report:${c.kind === 'dm' ? 'dm_msg' : 'event_msg'}:${m.id}`, 'Report'); if (c.kind === 'event') acts += tiny(`dm-start:${m.created_by}:${who}`, 'Message') + (LIVE ? tiny(`report:user:${m.created_by}`, 'Report person') + tiny(`person-block:${m.created_by}`, 'Block', who) : ''); if (S.admin && c.kind === 'event') acts += tiny(`mod-del:event_msg:${m.id}`, 'Remove (moderator)'); }
     return `<div class="bub${mine ? ' me' : ''}${String(m.id) === S.jump ? ' flash' : ''}" data-mid="${esc(m.id)}"><div class="who">${esc(who)} · ${ago(m.created_at)}${m.edited_at ? ' · edited' : ''}</div>${q}<p>${esc(m.body)}</p>${acts}</div>`;
   }).join('');
   const draft = $('#chatMsg') ? $('#chatMsg').value : '';
   const body = '<p class="small muted chatnote">No links, @handles or phone numbers here. Stay safe and keep chatting in sis. Hold a message to reply, edit or delete it.</p>' + (list || '<p class="small muted" style="text-align:center">No messages yet. Say hello.</p>');
   const live = S.chatShown === c.id && $('#sheet').classList.contains('on') && !!$('#chatMsg');
-  if (live) updateChatList(body, toEnd); else openSheet(`${chatHead(esc(c.title), esc(c.sub || ''), c.kind === 'dm' ? c.title : '', c.kind === 'dm' ? `<button class="btn ghost sm" data-act="dm-block:${c.other}">Block</button>` : '')}
+  if (live) updateChatList(body, toEnd); else openSheet(`${chatHead(esc(c.title), esc(c.sub || ''), c.kind === 'dm' ? c.title : '', c.kind === 'dm' ? `<button class="btn ghost sm" data-act="report:user:${c.other}">Report</button><button class="btn ghost sm" data-act="dm-block:${c.other}">Block</button>` : '')}
     <div class="chat">${body}</div>
     ${replyBarHTML()}
     <div class="composer"><textarea id="chatMsg" class="grow-in" rows="1" maxlength="2000" placeholder="Write a message…" aria-label="Your message"></textarea><button class="btn" data-act="chat-send">Send</button></div>`);
@@ -1911,11 +1948,48 @@ function renderChat(msgs, toEnd) {
 }
 async function openChat(c) { S.reply = null; S.edit = null; S.chat = c; const msgs = await fetchChat(c); if (msgs) renderChat(msgs, true); }
 function reportSheet(kind, id) {
-  openSheet(`${sheetHead('Report')}
-    <p class="small muted">Tell us what is wrong. Only the sis. team sees your report, and the author is not told who reported.</p>
+  openSheet(`${sheetHead(kind === 'user' ? 'Report this person' : 'Report')}
+    <p class="small muted">${kind === 'user' ? 'Tell us what she did. If you feel unsafe, you can also block her.' : 'Tell us what is wrong.'} Only the sis. team sees your report, and the author is not told who reported.</p>
     <div class="field"><label for="repReason">Reason</label><select id="repReason"><option value="inappropriate">Inappropriate</option><option value="threats">Threats or harassment</option><option value="personal">Shares personal information</option><option value="spam">Spam</option><option value="other">Something else</option></select></div>
     <div class="field"><label for="repNote">Note (optional)</label><input id="repNote" maxlength="200"></div>
     <button class="btn block" data-act="report-send:${kind}:${id}">Send report</button>`);
+}
+async function blockedSheet() {
+  await loadBlocks();
+  const rows = S.blocked || [];
+  openSheet(`${sheetHead('Blocked people')}
+    <p class="small muted">You don't see their topics, replies or event messages, and you can't message each other. They are not told.</p>
+    ${rows.length ? `<div class="list">${rows.map((b) => `<div class="item"><span class="grow"><span class="t">${esc(b.name)}</span></span><button class="btn ghost sm" data-act="unblock:${esc(b.user_id)}">Unblock</button></div>`).join('')}</div>` : '<p class="muted">You haven\'t blocked anyone.</p>'}`);
+}
+const KIND_LABEL = { thread: 'Topic', reply: 'Reply in a topic', event: 'Event', event_msg: 'Event chat message', dm_msg: 'Private message', hazard: 'Map report', user: 'Person' };
+async function modSheet() {
+  openSheet(`${sheetHead('Reports')}<p class="muted">Loading…</p>`);
+  const { data, error } = await sb.rpc('admin_reports', { p_all: false });
+  if (error) { closeSheet(); return fail(error); }
+  const rows = S.modRows = data || [];
+  const card = (r, i) => {
+    const who = r.target_user ? `${esc(r.target_name || 'Unknown')}${r.paused ? ' · paused' : ''}${r.warnings ? ` · ${r.warnings} warning${r.warnings > 1 ? 's' : ''} before` : ' · no warnings before'}` : 'Author already deleted';
+    const b = (what, label, cls = 'ghost') => `<button class="btn ${cls} sm" data-act="mod-act:${what}:${i}">${label}</button>`;
+    return `<div class="card stack" style="gap:8px">
+      <p class="small"><span class="pill acc">${esc(KIND_LABEL[r.kind] || r.kind)}</span> ${esc(r.reason || '')} · ${r.reporters > 1 ? `${r.reporters} reports` : '1 report'} · ${ago(r.created_at)}</p>
+      ${r.target_text ? `<p class="quote">${esc(r.target_text)}</p>` : r.kind === 'user' ? '' : '<p class="small muted">Already deleted</p>'}
+      ${r.note ? `<p class="small muted">Note: ${esc(r.note)}</p>` : ''}
+      <p class="small"><b>Author:</b> ${who}</p>
+      ${r.target_user ? `<div class="field"><label for="modWhy${i}">Reason she will see (for a warning or pause)</label><input id="modWhy${i}" maxlength="500" placeholder="e.g. Sharing another woman's address"></div>` : ''}
+      <div class="row" style="flex-wrap:wrap;gap:6px">${b('dismiss', 'Nothing wrong')}${r.kind !== 'user' && r.target_text ? b('remove', 'Remove it') : ''}${r.target_user ? b('warn', 'Warn') + b('pause', 'Pause 7 days') + b('ban', 'Pause until lifted', 'danger') + (r.paused ? b('del', 'Delete account', 'danger') : '') : ''}</div>
+    </div>`;
+  };
+  openSheet(`${sheetHead('Reports')}
+    <p class="small muted">Warn first. Pause for serious or repeated breaches. She sees the reason you write and how to appeal. Delete an account only after it is paused.</p>
+    ${rows.length ? rows.map(card).join('') : '<p class="muted">No open reports. 💜</p>'}
+    <button class="btn ghost block" data-act="mod-paused">Paused accounts</button>`);
+}
+async function pausedSheet() {
+  const { data, error } = await sb.rpc('admin_paused'); if (error) return fail(error);
+  const rows = data || [];
+  openSheet(`${sheetHead('Paused accounts')}
+    ${rows.length ? `<div class="list">${rows.map((p) => `<div class="item"><span class="grow"><span class="t">${esc(p.name || 'Unknown')}</span><br><span class="s">${esc(p.reason)} · ${p.until ? 'until ' + esc(fmtDay(p.until)) : 'until lifted'}</span></span><button class="btn ghost sm" data-act="mod-lift:${esc(p.user_id)}">Lift</button></div>`).join('')}</div>` : '<p class="muted">Nobody is paused.</p>'}
+    <button class="btn ghost block" data-act="mod-open">Back to reports</button>`);
 }
 function newThreadSheet() {
   const ex = ['How do you get home safely after dark?', 'New here: where do you meet people?', 'Tips for travelling solo?'];
@@ -2166,7 +2240,7 @@ function callAccept() {
   const closeMenu = () => { const m = document.getElementById('msgMenu'); if (m) m.remove(); };
   const openMenu = (bub, personOnly) => {
     closeMenu();
-    const btns = [...bub.querySelectorAll('.tiny')].filter((b) => !personOnly || /^(dm-start|report):/.test(b.dataset.act)); const txt = personOnly ? '' : ((bub.querySelector('p') || {}).textContent || '');
+    const btns = [...bub.querySelectorAll('.tiny')].filter((b) => (personOnly ? /^(dm-start|report:user|person-block):/ : /^(?!report:user:)/).test(b.dataset.act)); const txt = personOnly ? '' : ((bub.querySelector('p') || {}).textContent || '');
     const ph = document.getElementById('phone'); if (!btns.length || !ph) return false;
     const menu = document.createElement('div'); menu.id = 'msgMenu'; menu.className = 'msgmenu';
     btns.forEach((b) => {
@@ -2526,6 +2600,44 @@ document.addEventListener('click', async (e) => {
         const { error } = k === 'dm_msg' ? await sb.rpc('report_dm_message', { p_msg: id, p_reason: $('#repReason').value, p_note: $('#repNote').value.trim() || null }) : await sb.from('reports').insert({ reporter: S.user.id, kind: k, target_id: id, reason: $('#repReason').value, note: $('#repNote').value.trim() || null });
         if (error && error.code !== '23505') return fail(error);
         closeSheet(); toast(error ? 'You already reported this. Thank you.' : 'Thank you. We will look at it.', 'check'); return;
+      }
+      case 'person-block': {
+        return openSheet(`${sheetHead('Block ' + (el.dataset.who || 'her') + '?')}
+          <p class="muted">You will stop seeing her topics, replies and event messages, and you can no longer message each other. She is not told. You can unblock her later in Profile, Blocked people.</p>
+          <button class="btn danger block" data-act="person-block-go:${esc(arg)}">Block</button>
+          <button class="btn ghost block" data-act="close">Cancel</button>`);
+      }
+      case 'person-block-go': {
+        const { error } = await sb.from('blocks').insert({ blocker: S.user.id, blocked: arg }); if (error && error.code !== '23505') return fail(error);
+        clearInterval(S.chatT); closeSheet(); await loadSisterhood(); toast('Blocked. Undo in Profile, Blocked people.', 'lock'); return;
+      }
+      case 'blocked-open': return blockedSheet();
+      case 'unblock': {
+        const { error } = await sb.from('blocks').delete().eq('blocker', S.user.id).eq('blocked', arg); if (error) return fail(error);
+        await loadSisterhood(); toast('Unblocked'); return blockedSheet();
+      }
+      case 'warn-ack': { await sb.rpc('ack_warning', { p_id: arg }); closeSheet(); return; }
+      case 'mod-open': return modSheet();
+      case 'mod-paused': return pausedSheet();
+      case 'mod-act': {
+        const [what, i] = arg.split(':'); const r = (S.modRows || [])[+i]; if (!r) return;
+        const reason = (($(`#modWhy${i}`) || {}).value || '').trim();
+        if (/^(warn|pause|ban)$/.test(what) && reason.length < 3) return toast('Write the reason she will see', 'alert');
+        const sure = { remove: 'Tap again to remove it for everyone', pause: 'Tap again to pause her for 7 days', ban: 'Tap again to pause her until you lift it', del: 'Tap again to delete her account and all her data. This cannot be undone.' }[what];
+        if (sure && !el.dataset.sure) { el.dataset.sure = '1'; el.textContent = sure; return; }
+        let res = { error: null }, outcome = 'dismissed';
+        if (what === 'remove') { const table = { event: 'events', thread: 'threads', reply: 'thread_replies', hazard: 'hazards', event_msg: 'event_messages', dm_msg: 'dm_messages' }[r.kind]; res = await sb.from(table).delete().eq('id', r.target_id); outcome = 'removed'; }
+        if (what === 'warn') { res = await sb.rpc('admin_warn', { p_user: r.target_user, p_reason: reason }); outcome = 'warned'; }
+        if (what === 'pause' || what === 'ban') { res = await sb.rpc('admin_suspend', { p_user: r.target_user, p_reason: reason, p_days: what === 'pause' ? 7 : null }); outcome = 'paused'; }
+        if (what === 'del') { res = await sb.rpc('admin_delete_user', { p_user: r.target_user }); outcome = 'deleted'; }
+        if (res.error) { if (res.error.code === 'P0001') return toast(res.error.message, 'alert'); return fail(res.error); }
+        const z = await sb.rpc('admin_resolve', { p_kind: r.kind, p_target: r.target_id, p_outcome: outcome }); if (z.error) return fail(z.error);
+        toast({ dismissed: 'Closed', removed: 'Removed and closed', warned: 'Warning sent', paused: 'Account paused', deleted: 'Account deleted' }[outcome]); return modSheet();
+      }
+      case 'mod-lift': {
+        if (!el.dataset.sure) { el.dataset.sure = '1'; el.textContent = 'Tap again to lift the pause'; return; }
+        const { error } = await sb.rpc('admin_lift', { p_user: arg }); if (error) return fail(error);
+        toast('Pause lifted'); return pausedSheet();
       }
       case 'mod-del': {
         if (!el.dataset.sure) { el.dataset.sure = '1'; el.textContent = 'Tap again to remove for everyone.'; return; }
