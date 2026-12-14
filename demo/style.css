@@ -487,3 +487,19 @@ video.bugimg{width:100%;background:#000}
 .zoomable{cursor:zoom-in}
 .bub.flash{animation:bubflash 2.4s ease-out}
 @keyframes bubflash{0%,40%{box-shadow:0 0 0 3px var(--accent)}100%{box-shadow:0 0 0 0 transparent}}
+/* tap-to-drop pin on the maps (14 Dec) */
+.mk .pd.droppin{background:var(--accent);animation:droppin .25s ease-out}
+@keyframes droppin{from{transform:translateY(-14px);opacity:0}to{transform:none;opacity:1}}
+.droppop{display:flex;flex-direction:column;gap:6px}
+.droppop .btn{justify-content:flex-start;white-space:nowrap}
+.leaflet-popup-content:has(.droppop){margin:10px}
+/* chats: easier to see which chat has new messages, and bigger message text (tester feedback 14 Dec) */
+.bub p{font-size:16.5px;line-height:1.4}
+.bub .quote{font-size:14px}
+.cmain.unr,.card.ev.unr{background:color-mix(in srgb,var(--accent) 9%,var(--surface));border-color:color-mix(in srgb,var(--accent) 35%,transparent)}
+.cmain.unr h3,.card.ev.unr h3{font-weight:800}
+.cmain.unr .cprev{color:var(--ink)}
+.cmain .ncount{flex:none;min-width:20px;height:20px;line-height:20px;border-radius:10px;font-size:11px;background:var(--accent)}
+.newn{color:var(--accent)}
+.placering{animation:placering 1s ease-in-out infinite}
+@keyframes placering{50%{stroke-opacity:.25}}

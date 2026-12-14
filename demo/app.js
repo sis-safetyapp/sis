@@ -90,8 +90,24 @@ function autoMode() { const n = new Date(), ss = sunTime(n, false), sr = sunTime
 /* ---------------- UI primitives ---------------- */
 let toastT;
 function toast(msg, icon = 'check') { const t = $('#toast'); t.innerHTML = ic(icon) + `<span>${esc(msg)}</span>`; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 3000); }
-function openSheet(html) { if (window.sisStopNearbyDemo) window.sisStopNearbyDemo(); $('#sheet').innerHTML = '<div class="grab"></div>' + html; $('#sheet').classList.toggle('full', html.includes('class="chat"')); $('#sheet').classList.add('on'); $('#scrim').classList.add('on'); $('#sheet').scrollTop = 0; }
-function closeSheet() { clearInterval(S.chatT); S.jump = null; const wasChat = !!S.chat; S.chat = null; S.chatShown = null; if (wasChat) setTimeout(() => { try { render(); } catch (e) { /* ignore */ } }, 0); if (window.sisStopNearbyDemo) window.sisStopNearbyDemo(); $('#sheet').classList.remove('on'); $('#scrim').classList.remove('on'); S.addMode = false; if (S.rideMap) { try { S.rideMap.remove(); } catch (e) { /* ignore */ } S.rideMap = null; } }
+function openSheet(html) { if (window.sisStopNearbyDemo) window.sisStopNearbyDemo(); $('#sheet').innerHTML = '<div class="grab"></div>' + html; $('#sheet').classList.toggle('full', html.includes('class="chat"')); $('#sheet').classList.add('on'); $('#scrim').classList.add('on'); $('#sheet').scrollTop = 0; S.sheetBack = null; backGuard.open(); }
+function closeSheet() { clearInterval(S.chatT); S.jump = null; const wasChat = !!S.chat; S.chat = null; S.chatShown = null; if (wasChat) setTimeout(() => { try { render(); } catch (e) { /* ignore */ } }, 0); if (window.sisStopNearbyDemo) window.sisStopNearbyDemo(); $('#sheet').classList.remove('on'); $('#scrim').classList.remove('on'); S.addMode = false; if (S.rideMap) { try { S.rideMap.remove(); } catch (e) { /* ignore */ } S.rideMap = null; } S.sheetBack = null; backGuard.settle(); }
+/* close button and scrim: a sheet opened from another one (the review editor from a place) goes back to it */
+function sheetBackOrClose() { const f = S.sheetBack; S.sheetBack = null; if (typeof f === 'function') f(); else closeSheet(); }
+/* the phone's Back (Android button or gesture, iPhone edge swipe in Safari) closes the open photo or sheet.
+   Without this, Back left the app and testers landed on the start page (feedback 14 Dec). */
+const backGuard = {
+  skip: 0,
+  on: () => !!(document.querySelector('.imgview') || ($('#sheet') && $('#sheet').classList.contains('on'))),
+  open() { if (history.state && history.state.sisOverlay) return; try { history.pushState({ ...(history.state || {}), sisOverlay: 1 }, ''); } catch (e) { /* history not available */ } },
+  settle() { setTimeout(() => { if (this.on() || !(history.state && history.state.sisOverlay)) return; this.skip++; history.back(); }, 0); }
+};
+window.addEventListener('popstate', () => {
+  if (backGuard.skip) { backGuard.skip--; return; }
+  const v = document.querySelectorAll('.imgview');
+  if (v.length) { v.forEach((x) => x.remove()); if (backGuard.on()) backGuard.open(); return; }
+  if ($('#sheet') && $('#sheet').classList.contains('on')) sheetBackOrClose();
+});
 const sheetHead = (title) => `<div class="row between"><h2>${title}</h2><button class="btn ghost sm" data-act="close" aria-label="Close">${ic('x')}</button></div>`;
 function fail(e) {
   console.error(e);
@@ -779,6 +795,7 @@ function chatOnScreen(id) {
   return !!(S.chat && S.chat.id === id && $('#chatMsg'));
 }
 function onMsgPush(id, mid) {
+  refreshDms();
   if (id.indexOf('topic-') === 0 && chatOnScreen(id)) { setJump(mid); openThread(id.slice(6), true); }
 }
 function bannersHTML() {
@@ -846,7 +863,7 @@ function updatePlacesMap() {
   }
   if (!M.clickBound) {
     M.clickBound = true;
-    M.map.on('click', (e) => { if (S.addMode) { S.addMode = false; addPlaceSheet(e.latlng.lat, e.latlng.lng); } });
+    M.map.on('click', (e) => { if (S.addMode) { S.addMode = false; addPlaceSheet(e.latlng.lat, e.latlng.lng); return; } dropPin(M, e.latlng, [['Add a place here', 'plus', (lat, lng) => { S.draftPlace = null; addPlaceSheet(lat, lng); }]]); });
   }
 }
 
@@ -997,8 +1014,24 @@ function hzMount() {
   if (M.reused) { updateHzMap(); loadHazards(); return; }
   M.map.setView(S.hzMe ? [S.hzMe.lat, S.hzMe.lng] : TALLINN, 15);
   if (!S.hzMe && !S.hzAsked) { S.hzAsked = true; hzLocate(); }
-  M.map.on('click', (e) => { if (S.homePick) { S.homePick = false; ls.set('home', JSON.stringify({ lat: e.latlng.lat, lng: e.latlng.lng })); updateHzMap(); toast('Home saved on this phone only', 'home'); return; } if (S.hzPick && S.hzDraft) { S.hzPick = false; S.hzDraft.pt = { lat: e.latlng.lat, lng: e.latlng.lng }; hzSheet(); } });
+  M.map.on('click', (e) => { if (S.homePick) { S.homePick = false; ls.set('home', JSON.stringify({ lat: e.latlng.lat, lng: e.latlng.lng })); updateHzMap(); toast('Home saved on this phone only', 'home'); return; } if (S.hzPick && S.hzDraft) { S.hzPick = false; S.hzDraft.pt = { lat: e.latlng.lat, lng: e.latlng.lng }; hzSheet(); return; } dropPin(M, e.latlng, [['Report something here', 'alert', (lat, lng) => { S.hzDraft = { kind: null, note: '', pt: { lat, lng } }; hzSheet(); }], ['Add a place here', 'plus', (lat, lng) => { S.draftPlace = null; addPlaceSheet(lat, lng); }]]); });
   updateHzMap(); loadHazards();
+}
+/* a plain tap on a map drops a pin with what you can do at that spot (Mia's idea, 14 Dec).
+   A tap elsewhere while the pin is open just takes it away. */
+function dropPin(M, latlng, acts) {
+  if (M.drop) { M.map.removeLayer(M.drop); M.drop = null; return; }
+  if (Date.now() - (M.dropGone || 0) < 400) return;
+  const box = document.createElement('div'); box.className = 'droppop';
+  const mk = L.marker(latlng, { icon: L.divIcon({ className: '', iconSize: [0, 0], html: `<div class="mk"><span class="pd hzpin droppin">${ic('pin')}</span></div>` }) });
+  acts.forEach(([label, icon, fn]) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm'; b.innerHTML = ic(icon) + esc(label);
+    b.onclick = (e) => { e.stopPropagation(); M.map.removeLayer(mk); M.drop = null; fn(latlng.lat, latlng.lng); };
+    box.appendChild(b);
+  });
+  mk.on('popupclose', () => { if (M.drop === mk) { M.map.removeLayer(mk); M.drop = null; M.dropGone = Date.now(); } });
+  mk.addTo(M.map).bindPopup(box, { closeButton: false, offset: [0, -16], autoPanPaddingTopLeft: [20, 90], autoPanPaddingBottomRight: [20, 160] }).openPopup();
+  M.drop = mk;
 }
 function hzSheet() {
   const d = S.hzDraft || (S.hzDraft = { kind: null, note: '', pt: null });
@@ -1138,16 +1171,51 @@ function chatWhen(ts) {
 }
 const BACK = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>';
 const chatHead = (title, sub, who, extra) => `<div class="chathead"><button class="btn ghost sm" data-act="close" aria-label="Back">${BACK}</button>${who ? avatar(who) : ''}<div class="grow"><b>${title}</b>${sub ? `<span class="small muted">${sub}</span>` : ''}</div>${extra || ''}</div>`;
-function unreadChatN() {
-  return (S.dms || []).filter((d) => {
-    const st = chatSt(d.id), at = d.last_at ? new Date(d.last_at).getTime() : 0;
-    if (!at || (st.d && at <= st.d) || (st.a && at <= st.a)) return false;
-    return st.s ? at > st.s : Date.now() - at < 864e5;
-  }).length;
+function dmUnread(d) {
+  const st = chatSt(d.id), at = d.last_at ? new Date(d.last_at).getTime() : 0;
+  if (!at || (st.d && at <= st.d) || (st.a && at <= st.a)) return false;
+  return st.s ? at > st.s : Date.now() - at < 864e5;
 }
+/* new messages per chat since I last read it: { key: { n, at, body } } for DMs, event chats, the tester chat and my topics.
+   Testers got a push but could not tell which chat it was for (feedback 14 Dec), so every chat with new messages
+   now shows how many, not only DMs. */
+const unr = (key) => (S.unr || {})[key] || null;
+const myEventIds = () => (S.events || []).filter((e) => (e.event_members || []).some((x) => x.user_id === S.user.id)).map((e) => e.id);
+const myTopic = (th) => th.created_by === S.user.id || (S.pins || new Set()).has(th.id) || (Array.isArray(th.members) && th.members.includes(S.user.id)) || (th.thread_replies || []).some((r) => r.created_by === S.user.id);
+async function refreshUnread() {
+  if (!LIVE || !S.user) return;
+  const me = S.user.id, since = new Date(Date.now() - 14 * 864e5).toISOString(), out = {};
+  const add = (key, m) => {
+    if (!key || m.created_by === me) return;
+    const t = new Date(m.created_at).getTime(), st = chatSt(key);
+    if ((st.d && t <= st.d) || (st.s ? t <= st.s : Date.now() - t >= 864e5)) return;
+    const o = out[key] || (out[key] = { n: 0, at: 0, body: '' }); o.n++;
+    if (t > o.at) { o.at = t; o.body = m.body || ''; }
+  };
+  const recent = (table, col, ids) => (ids && !ids.length) ? Promise.resolve()
+    : (ids ? sb.from(table).select(`${col}, created_at, created_by, body`).in(col, ids) : sb.from(table).select('created_at, created_by, body'))
+      .gt('created_at', since).order('created_at', { ascending: false }).limit(300)
+      .then((r) => { (r.data || []).forEach((m) => add(col ? m[col] : 'tester', m)); }, () => {});
+  await Promise.all([
+    recent('dm_messages', 'dm_id', (S.dms || []).map((d) => d.id)),
+    recent('event_messages', 'event_id', myEventIds()),
+    recent('thread_replies', 'thread_id', (S.threads || []).filter(myTopic).map((t) => t.id)),
+    recent('bug_messages', null, null)
+  ]);
+  const sig = (o) => Object.keys(o).sort().map((k) => k + ':' + o[k].n).join(',');
+  const changed = sig(out) !== sig(S.unr || {});
+  S.unr = out; updateBadges();
+  if (changed && S.tab === 'sisterhood' && !S.chat && !$('#sheet').classList.contains('on')) render();
+}
+function unreadChatN() {
+  const dm = (S.dms || []).filter(dmUnread).length;
+  const ev = myEventIds().filter((id) => unr(id) && !(chatSt(id).a && unr(id).at <= chatSt(id).a)).length;
+  return dm + ev + (unr('tester') ? 1 : 0);
+}
+const unreadTopicN = () => (S.threads || []).filter((th) => unr(th.id)).length;
 function updateBadges() {
   if (!LIVE || !S.user) return;
-  const n = unreadChatN(), c = $('#tabs') && $('#tabs').querySelector('[data-tab="sisterhood"]');
+  const n = unreadChatN() + unreadTopicN(), c = $('#tabs') && $('#tabs').querySelector('[data-tab="sisterhood"]');
   if (c) {
     let b = c.querySelector('.ncount');
     if (n) { if (!b) { c.insertAdjacentHTML('beforeend', '<span class="ncount"></span>'); b = c.querySelector('.ncount'); } b.textContent = n > 9 ? '9+' : String(n); }
@@ -1176,20 +1244,21 @@ async function refreshDms() {
   updateBadges();
   marked.then((r) => { if (r.some(Boolean)) { updateBadges(); if (S.tab === 'sisterhood' && !S.chat && !$('#sheet').classList.contains('on')) render(); } }).catch(() => {});
   if (changed && S.tab === 'sisterhood' && !S.chat && !$('#sheet').classList.contains('on')) render();
+  refreshUnread();
 }
 function chatRows() {
   const out = [];
   (S.dms || []).forEach((d) => {
     const st = chatSt(d.id), at = d.last_at ? new Date(d.last_at).getTime() : 0;
     if (st.d && at <= st.d) return;
-    out.push({ key: d.id, kind: 'dm', act: `dm-open:${d.id}:${d.other}:${esc(d.other_name || 'Sister')}`, name: d.other_name || 'Sister', preview: d.last_body || 'Say hello', at, when: at ? chatWhen(at) : '', av: avatar(d.other_name || 'S'), unread: !!at && (st.s ? at > st.s : Date.now() - at < 864e5), archived: !!(st.a && at <= st.a) });
+    out.push({ key: d.id, kind: 'dm', act: `dm-open:${d.id}:${d.other}:${esc(d.other_name || 'Sister')}`, name: d.other_name || 'Sister', preview: d.last_body || 'Say hello', at, when: at ? chatWhen(at) : '', av: avatar(d.other_name || 'S'), unread: dmUnread(d), n: dmUnread(d) ? Math.max(1, unr(d.id)?.n || 0) : 0, archived: !!(st.a && at <= st.a) });
   });
   S.events.filter((e) => (e.event_members || []).some((x) => x.user_id === S.user.id)).forEach((e) => {
-    const st = chatSt(e.id), t = new Date(e.starts_at);
+    const st = chatSt(e.id), t = new Date(e.starts_at), u = unr(e.id);
     if (st.d) return;
-    out.push({ key: e.id, kind: 'event', act: `event-chat:${e.id}`, name: e.title, preview: eventCountLine(e), at: 0, when: t.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }), av: `<div class="datebox"><b>${t.getDate()}</b><span>${t.toLocaleDateString('en-GB', { month: 'short' })}</span></div>`, unread: false, archived: !!st.a });
+    out.push({ key: e.id, kind: 'event', act: `event-chat:${e.id}`, name: e.title, preview: u ? (u.body || 'New message') : eventCountLine(e), at: u ? u.at : 0, when: t.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }), av: `<div class="datebox"><b>${t.getDate()}</b><span>${t.toLocaleDateString('en-GB', { month: 'short' })}</span></div>`, unread: !!u, n: u ? u.n : 0, archived: !!(st.a && (!u || u.at <= st.a)) });
   });
-  if (LIVE) out.push({ key: 'tester', kind: 'tester', act: 'bug-open', name: 'Tester chat', preview: 'Report a bug or share a screenshot', at: 0, when: '', av: avatar('Tester'), unread: false, archived: false, top: true });
+  if (LIVE) { const u = unr('tester'); out.push({ key: 'tester', kind: 'tester', act: 'bug-open', name: 'Tester chat', preview: u ? (u.body || 'New screenshot') : 'Report a bug or share a screenshot', at: 0, when: u ? chatWhen(u.at) : '', av: avatar('Tester'), unread: !!u, n: u ? u.n : 0, archived: false, top: true }); }
   out.forEach((r) => { r.pinned = r.kind === 'tester' || !!chatSt(r.key).p; });
   return out.sort((x, y) => (y.top ? 1 : 0) - (x.top ? 1 : 0) || (y.pinned ? 1 : 0) - (x.pinned ? 1 : 0) || (y.at || 0) - (x.at || 0));
 }
@@ -1215,7 +1284,7 @@ function chatRowHTML(r) {
   const tester = r.kind === 'tester', n = tester ? 0 : 3;
   const acts = tester ? '' : `<div class="cacts"><button class="ca pin" data-act="chat-pin:${r.key}">${r.pinned ? 'Unpin' : 'Pin'}</button><button class="ca arch" data-act="chat-arch:${r.key}">${r.archived ? 'Unarchive' : 'Archive'}</button><button class="ca del" data-act="chat-del-ask:${r.key}">Delete</button></div>`;
   return `<div class="crow" style="--w:${n * 72}px">${acts}
-    <div class="cmain card ev${r.unread ? ' unr' : ''}" data-act="${r.act}" role="button" tabindex="0">${r.av}<div class="grow stack"><div class="row between"><h3>${esc(r.name)}</h3><span class="small muted">${r.pinned ? PINSVG + ' ' : ''}${r.when}</span></div><div class="row between"><p class="small muted cprev">${esc(r.preview)}</p>${r.unread ? '<span class="dot"></span>' : ''}</div></div></div></div>`;
+    <div class="cmain card ev${r.unread ? ' unr' : ''}" data-act="${r.act}" role="button" tabindex="0">${r.av}<div class="grow stack"><div class="row between"><h3>${esc(r.name)}</h3><span class="small muted">${r.pinned ? PINSVG + ' ' : ''}${r.when}</span></div><div class="row between"><p class="small muted cprev">${esc(r.preview)}</p>${r.unread ? (r.n ? `<span class="ncount" aria-label="${r.n} new">${r.n > 99 ? '99+' : r.n}</span>` : '<span class="dot"></span>') : ''}</div></div></div></div>`;
 }
 (function () {
   let row = null, x0 = 0, y0 = 0, dx = 0, lock = '', tapAct = '', t0 = 0;
@@ -1248,6 +1317,8 @@ function chatRowHTML(r) {
   }, true);
   /* on a phone, Return adds a new line (like iMessage) and Send sends; on a computer Enter sends, Shift+Enter adds a line */
   document.addEventListener('input', (e) => { if (e.target && e.target.classList && e.target.classList.contains('grow-in')) growIn(e.target); });
+  // typing your own minutes un-picks the preset buttons above it
+  document.addEventListener('input', (e) => { const t = e.target; if (t && t.classList && t.classList.contains('pick-other') && t.value) { const f = t.closest('.field'); f && f.querySelectorAll('.pick button').forEach((b) => b.classList.remove('on')); } });
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' || e.shiftKey || e.isComposing || !e.target || TOUCH_KB) return;
     const btn = { chatMsg: '[data-act="chat-send"]', bugMsg: '[data-act="bug-send"]', thReply: '[data-act^="reply-send"]' }[e.target.id];
@@ -1306,10 +1377,10 @@ function sisterhoodScreen() {
   if (seg === 'threads') {
     const ths = [...S.threads].sort((x, y) => (pins.has(y.id) ? 1 : 0) - (pins.has(x.id) ? 1 : 0));
     body = ths.length ? ths.map((th) => {
-      const n = (th.thread_replies || []).length, on = pins.has(th.id);
-      return `<div class="card ev" data-act="thread-open:${th.id}" role="button" tabindex="0"><div>${avatar(th.author)}</div>
+      const n = (th.thread_replies || []).length, on = pins.has(th.id), u = unr(th.id);
+      return `<div class="card ev${u ? ' unr' : ''}" data-act="thread-open:${th.id}" role="button" tabindex="0"><div>${avatar(th.author)}</div>
         <div class="grow stack"><h3>${th.members ? `<span class="lockic" aria-label="Private">${ic('lock')}</span>` : ''}${esc(th.title)}</h3>${th.body ? `<p class="small muted">${esc(th.body.length > 100 ? th.body.slice(0, 100) + '…' : th.body)}</p>` : ''}
-        <p class="small muted">${esc(th.author)} · ${n ? `${n} ${n === 1 ? 'reply' : 'replies'}` : 'no replies yet'} · ${ago(th.last_reply_at)}</p></div>
+        <p class="small muted">${esc(th.author)} · ${n ? `${n} ${n === 1 ? 'reply' : 'replies'}` : 'no replies yet'} · ${ago(th.last_reply_at)}${u ? ` · <b class="newn">${u.n} new</b>` : ''}</p></div>
         <button class="star${on ? ' on' : ''}" data-act="pin:${th.id}" aria-label="${on ? 'Remove from favourites' : 'Add to favourites'}">${STAR(on)}</button></div>`;
     }).join('') : `<div class="empty">${ic('users')}<b>It is quiet here</b><span class="small">Ask something, share a tip, say hi. Everyone here is kind.</span><button class="btn sm" data-act="new-thread">${ic('plus')}Start a topic</button></div>`;
   } else if (seg === 'chats') {
@@ -1334,7 +1405,7 @@ function sisterhoodScreen() {
   const act = seg === 'threads' ? ['new-thread', 'Topic'] : seg === 'events' ? ['new-event:meetup', 'Event'] : null;
   return `<section class="screen">
     <div><h1>Community</h1><p class="muted" style="margin-top:4px">Talk, ask, share. Meet up only if you want to.</p></div>
-    <div class="seg">${[['chats', 'Chats'], ['threads', 'Topics'], ['events', 'Events']].map(([k, l]) => `<button class="${seg === k ? 'on' : ''}" data-act="seg:${k}">${l}${k === 'chats' && unreadChatN() ? ` <span class="ncount">${unreadChatN()}</span>` : ''}</button>`).join('')}</div>
+    <div class="seg">${[['chats', 'Chats'], ['threads', 'Topics'], ['events', 'Events']].map(([k, l]) => `<button class="${seg === k ? 'on' : ''}" data-act="seg:${k}">${l}${k === 'chats' && unreadChatN() ? ` <span class="ncount">${unreadChatN()}</span>` : k === 'threads' && unreadTopicN() ? ` <span class="ncount">${unreadTopicN()}</span>` : ''}</button>`).join('')}</div>
     <div class="stack">${body}</div>${act ? `<button class="fab" data-act="${act[0]}" aria-label="${act[1]}">${ic('plus')}</button>` : ''}</section>`;
 }
 
@@ -1387,6 +1458,7 @@ async function fetchBugs() {
   return { rows, urls };
 }
 function renderBugs(d, toEnd) {
+  chatPut('tester', { s: Date.now() }); if (S.unr && S.unr.tester) { delete S.unr.tester; updateBadges(); }
   const draft = $('#bugMsg') ? $('#bugMsg').value : '';
   const byId = Object.fromEntries(d.rows.map((m) => [m.id, m]));
   const name = (m) => (m.created_by === S.user.id ? 'You' : m.author || 'Tester');
@@ -1496,7 +1568,7 @@ async function loadPlaces() {
 async function loadSisterhood() {
   const [e, th] = await Promise.all([
     sb.from('events').select('*, event_members(user_id, name)').order('starts_at').limit(100),
-    sb.from('threads').select('*, thread_replies(id)').order('last_reply_at', { ascending: false }).limit(100)
+    sb.from('threads').select('*, thread_replies(id, created_by)').order('last_reply_at', { ascending: false }).limit(100)
   ]);
   if (e.error) return fail(e.error);
   if (th.error) return fail(th.error);
@@ -1575,7 +1647,8 @@ function walkSheet() {
     <p class="small muted">Your circle sees your live location until you tap "I'm home". If you don't check in on time, Sis asks if you're OK, then alerts them.</p>
     <div class="field"><label for="wTo">Going to</label><input id="wTo" maxlength="80" value="Home"></div>
     ${hint}
-    <div class="field"><span class="lab">How long will it take?</span><div class="pick" id="wMin">${opts.map((m) => `<button class="${m === def ? 'on' : ''}" data-act="pick-one" data-v="${m}">${m} min</button>`).join('')}</div></div>
+    <div class="field"><span class="lab">How long will it take?</span><div class="pick" id="wMin">${opts.map((m) => `<button class="${m === def ? 'on' : ''}" data-act="pick-one" data-v="${m}">${m} min</button>`).join('')}</div><input id="wMinOther" class="pick-other" type="number" min="1" max="180" inputmode="numeric" placeholder="Other, in minutes (up to 180)" style="margin-top:8px"></div>
+    <p class="small muted">When the time is up, sis. sends you a reminder to tap "I'm home".</p>
     <button class="btn block" data-act="walk-go">${ic('nav')}Start walking</button>`);
 }
 function arrivedSheet() {
@@ -1657,7 +1730,7 @@ function placeSheet(id) {
     ${Object.keys(g).length + Object.keys(b).length ? `<div class="stack">${Object.entries(g).sort((a, c) => c[1] - a[1]).map(([t, n]) => `<div class="bar"><span>${esc(t)}</span><b>${n}</b><span class="track"><i style="width:${100 * n / max}%"></i></span></div>`).join('')}
     ${Object.entries(b).sort((a, c) => c[1] - a[1]).map(([t, n]) => `<div class="bar"><span>${esc(t)}</span><b>${n}</b><span class="track"><i class="neg" style="width:${100 * n / max}%"></i></span></div>`).join('')}</div>` : ''}
     ${reviews.length ? `<h3>What women say</h3>${reviews.map((r) => `<div class="review"><div class="row" style="margin-bottom:6px">${avatar(r.author, 'sm')}<b class="grow">${esc(r.author)}</b><span class="pill ${reviewScore(r) >= 4 ? 'safe' : reviewScore(r) === 3 ? 'warn' : 'danger'}">${reviewScore(r)} / 5</span></div>${r.body ? `<p class="small">${esc(r.body)}</p>` : ''}<p class="small muted" style="margin-top:4px">${ago(r.created_at)}</p></div>`).join('')}` : '<p class="muted small">No notes yet. Be the first.</p>'}
-    <a class="btn ghost" href="${mapsLink(p.lat, p.lng)}" target="_blank" rel="noopener">${ic('pin')}Open in maps</a>
+    <div class="row"><button class="btn ghost grow" data-act="place-map:${p.id}">${ic('pin')}Show on sis. map</button><a class="btn ghost grow" href="${mapsLink(p.lat, p.lng)}" target="_blank" rel="noopener">${ic('nav')}Google Maps</a></div>
     <button class="btn block" data-act="review:${p.id}">${ic('plus')}${mine ? 'Update my safety note' : 'Add my safety note'}</button>`);
 }
 function reviewSheet(id) {
@@ -1672,6 +1745,8 @@ function reviewSheet(id) {
     <div class="field"><label for="rText">Anything else? (optional)</label><textarea id="rText" rows="3" maxlength="500" placeholder="e.g. Ask for the Angel Shot at the bar">${esc(mine?.body || '')}</textarea></div>
     <p class="small muted">${ic('lock')} Posted with your first name.</p>
     <button class="btn block" data-act="review-save">Post safety note</button>`);
+  // closing the editor without posting goes back to the place, not out of it
+  if (p) S.sheetBack = () => placeSheet(id);
 }
 function addPlaceSheet(lat, lng) {
   S.pendingPlace = lat != null ? { lat, lng } : null;
@@ -1725,6 +1800,7 @@ function mediaHTML(r, urls) {
     : `<img class="bugimg zoomable" src="${esc(u)}" alt="Photo">`;
 }
 function threadSheet(th, replies, toEnd, urls) {
+  chatPut(th.id, { s: Date.now() }); if (S.unr && S.unr[th.id]) { delete S.unr[th.id]; updateBadges(); }
   const own = th.created_by === S.user.id, byId = Object.fromEntries(replies.map((r) => [r.id, r]));
   const tiny = (act, label, who) => `<button class="tiny" data-act="${esc(act)}"${who ? ` data-who="${esc(who)}"` : ''}>${label}</button>`;
   const mod = (kind, id) => (S.admin ? tiny(`mod-del:${kind}:${id}`, 'Remove (moderator)') : '');
@@ -1795,7 +1871,7 @@ function updateChatList(html, toEnd) {
   const rb = $('#replyBar'); if (rb) rb.outerHTML = replyBarHTML();
 }
 function renderChat(msgs, toEnd) {
-  const c = S.chat; c.n = msgs.length; chatPut(c.id, { s: Date.now() });
+  const c = S.chat; c.n = msgs.length; chatPut(c.id, { s: Date.now() }); if (S.unr && S.unr[c.id]) { delete S.unr[c.id]; updateBadges(); }
   const byId = Object.fromEntries(msgs.map((m) => [m.id, m]));
   S.chatMsgs = byId;
   const tiny = (act, label, who) => `<button class="tiny" data-act="${esc(act)}"${who ? ` data-who="${esc(who)}"` : ''}>${label}</button>`;
@@ -2185,8 +2261,8 @@ document.addEventListener('click', async (e) => {
       case 'google': return doGoogle();
       case 'mode': if (S.mode !== arg) { S.mode = arg; S.auto = false; ls.set('auto', '0'); ls.set('mode', arg); applyMode(); render(); toast(arg === 'night' ? 'Night mode on. Safety tools come first.' : 'Day mode on.', arg === 'night' ? 'moon' : 'sun'); } return;
       case 'tab': closeSheet(); return go(arg);
-      case 'close': return closeSheet();
-      case 'pick-one': el.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === el)); S.rideTouched = true; { const o = document.getElementById('rMinOther'); if (o) o.value = ''; } return;
+      case 'close': return sheetBackOrClose();
+      case 'pick-one': el.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === el)); S.rideTouched = true; { const f = el.closest('.field'); f && f.querySelectorAll('#rMinOther,.pick-other').forEach((o) => { o.value = ''; }); } return;
       case 'group-new': return newGroupSheet();
       case 'group-join': return joinSheet();
       case 'group-create': { const n = $('#gName').value.trim(); if (!n) return toast('Give the circle a name', 'alert'); const h = picked('#gHours'); return createGroup(n, h ? +h : null); }
@@ -2276,7 +2352,7 @@ document.addEventListener('click', async (e) => {
       case 'ok': if (!await updateMe({ walk_deadline: null, walk_to: null, ride_link: null })) return; render(); toast("OK status saved to your circle"); return;
       case 'add5': { const me = myRow(); const base = Math.max(Date.now(), new Date(me.walk_deadline).getTime()); if (!await updateMe({ walk_deadline: new Date(base + 5 * 60000).toISOString() })) return; render(); toast('Added 5 minutes', 'clock'); return; }
       case 'walk': if (needGroup()) return; return walkSheet();
-      case 'walk-go': { const min = +(picked('#wMin') || 15), to = $('#wTo').value.trim() || 'Home'; closeSheet(); await updateMe({ status: 'on_way', walk_to: to, place: null, walk_deadline: new Date(Date.now() + min * 60000).toISOString() }); if (shareRule('trips')) startSharing(true); render(); $('#main').scrollTop = 0; toast('Your circle is with you', 'nav'); return; }
+      case 'walk-go': { const o = parseInt(($('#wMinOther') || {}).value, 10), min = o > 0 ? Math.min(180, o) : +(picked('#wMin') || 15), to = $('#wTo').value.trim() || 'Home'; closeSheet(); await updateMe({ status: 'on_way', walk_to: to, place: null, walk_deadline: new Date(Date.now() + min * 60000).toISOString() }); if (shareRule('trips')) startSharing(true); render(); $('#main').scrollTop = 0; toast('Your circle is with you', 'nav'); return; }
       case 'share': if (needGroup()) return; if (myRow()?.sharing || S.watchId != null) { stopSharing(true); toast('Location sharing is off', 'lock'); } else startSharing(false); if (S.tab === 'me') render(); return;
       case 'share-rule': ls.set('share.' + arg, shareRule(arg) ? '0' : '1'); if (arg === 'night') S.nightShared = false; return render();
       case 'noop': return;
@@ -2311,6 +2387,20 @@ document.addEventListener('click', async (e) => {
         toast('Place added. Now add your safety note.', 'pin'); return reviewSheet(data.id);
       }
       case 'review': return reviewSheet(arg);
+      case 'place-map': {
+        // the in-app Places map, centred on this place (tester feedback 14 Dec; before, only Google Maps)
+        const p = S.places.find((x) => x.id === arg); if (!p) return;
+        closeSheet(); S.q = ''; S.placeFilter = 'All';
+        if (S.tab !== 'places') await go('places'); else render();
+        const M = maps.places, box = $('#placesMap');
+        if (box) box.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        if (M) {
+          M.map.invalidateSize(); M.map.setView([p.lat, p.lng], 17);
+          const ring = L.circleMarker([p.lat, p.lng], { radius: 24, color: '#7C4DFF', weight: 3, fill: false, interactive: false, className: 'placering' }).addTo(M.map);
+          setTimeout(() => { try { M.map.removeLayer(ring); } catch (e) { /* map gone */ } }, 4000);
+        }
+        return;
+      }
       case 'rate': S.review.rating = +arg; el.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === el)); return;
       case 'rtag-good': case 'rtag-bad': { const set = a === 'rtag-good' ? S.review.good : S.review.bad; el.classList.toggle('on'); set.has(arg) ? set.delete(arg) : set.add(arg); return; }
       case 'review-save': {
@@ -2597,7 +2687,7 @@ function openChatById(id, mid) {
   else if (/^#tester\b/.test(location.hash)) S.pendingChat = 'tester';
   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => {
     const d = e.data || {};
-    if (d.type === 'open-chat' && d.id) { document.querySelectorAll('.imgview').forEach((v) => v.remove()); if (!openChatById(d.id, d.mid || '')) { S.pendingChat = d.id; S.pendingJump = d.mid || ''; } }
+    if (d.type === 'open-chat' && d.id) { document.querySelectorAll('.imgview').forEach((v) => v.remove()); backGuard.settle(); if (!openChatById(d.id, d.mid || '')) { S.pendingChat = d.id; S.pendingJump = d.mid || ''; } }
     if (d.type === 'push' && typeof d.tag === 'string' && d.tag.indexOf('home-') === 0) homeBanner(d.tag.slice(5), String(d.body || '').replace(/ is home\.?$/, ''));
     if (d.type === 'push' && typeof d.tag === 'string') {
       const id = d.tag.indexOf('msg-') === 0 ? d.tag.slice(4) : d.tag === 'tester' || d.tag.indexOf('topic-') === 0 ? d.tag : null;
@@ -2611,8 +2701,8 @@ function openChatById(id, mid) {
     const ph = document.getElementById('phone') || document.body;
     const v = document.createElement('div'); v.className = 'imgview'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-label', 'Photo');
     v.innerHTML = `<img src="${esc(img.currentSrc || img.src)}" alt="${esc(img.alt || 'Photo')}"><button class="imgx" aria-label="Close">${ic('x')}</button>`;
-    v.onclick = () => v.remove();
-    ph.appendChild(v);
+    v.onclick = () => { v.remove(); backGuard.settle(); };
+    ph.appendChild(v); backGuard.open();
   }, true);
   document.addEventListener('mousedown', (e) => {
     if (e.target.closest('.composer .btn')) e.preventDefault();
