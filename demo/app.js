@@ -135,6 +135,8 @@ if (EMBED) {
 }
 function demoDb() {
   const now = Date.now(), iso = (min) => new Date(now + min * 60000).toISOString();
+  // keep the made-up walks running: a deadline close to passing moves 30 min on
+  setInterval(() => { (T.group_members || []).forEach((m) => { if (m.user_id !== 'me' && m.status === 'on_way' && m.walk_deadline && new Date(m.walk_deadline).getTime() - Date.now() < 5 * 60000) m.walk_deadline = new Date(Date.now() + 30 * 60000).toISOString(); }); }, 60000);
   const at = (north, east) => ({ lat: 59.4372 + north / 111320, lng: 24.7454 + east / 56640 });
   const member = (gid, uid, name, extra) => ({ group_id: gid, user_id: uid, name, phone: null, status: 'out', place: null, walk_to: null, walk_deadline: null, sos: false, sos_at: null, lat: null, lng: null, accuracy: null, located_at: null, sharing: false, updated_at: iso(-5), ...extra });
   const review = (place_id, author, feel, good, bad, body, min) => ({ id: 'r' + Math.random().toString(36).slice(2, 9), place_id, user_id: 'u-' + author.toLowerCase(), author, feel, good, bad, body, created_at: iso(-min) });
@@ -714,7 +716,9 @@ async function keepAwake(on) {
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S.watchId != null) keepAwake(true); });
 
 /* ---------------- alerts ---------------- */
-const overdue = (m) => !!(m.walk_deadline && Date.now() > new Date(m.walk_deadline).getTime() + 60000);
+/* in the demo the made-up sisters are never late: Nika's walk is due 38 min after the page loads,
+   so a landing page left open longer showed a "Nika hasn't checked in" alarm (seen 14 Dec) */
+const overdue = (m) => !!(m.walk_deadline && (LIVE || m.user_id === S.user?.id) && Date.now() > new Date(m.walk_deadline).getTime() + 60000);
 function dismissedAlerts() { try { return new Set(JSON.parse(ls.get('dismissed') || '[]')); } catch (e) { return new Set(); } }
 function dismissAlert(key) { const s = dismissedAlerts(); s.add(key); ls.set('dismissed', JSON.stringify([...s].slice(-50))); }
 function alertsList() {
