@@ -2619,7 +2619,7 @@ document.addEventListener('click', async (e) => {
         closeSheet(); toast(error ? 'You already reported this. Thank you.' : 'Thank you. We will look at it.', 'check'); return;
       }
       case 'person-block': {
-        return openSheet(`${sheetHead('Block ' + (el.dataset.who || 'her') + '?')}
+        return openSheet(`${sheetHead('Block ' + esc(el.dataset.who || 'her') + '?')}
           <p class="muted">You will stop seeing her topics, replies and event messages, and you can no longer message each other. She is not told. You can unblock her later in Profile, Blocked people.</p>
           <button class="btn danger block" data-act="person-block-go:${esc(arg)}">Block</button>
           <button class="btn ghost block" data-act="close">Cancel</button>`);
