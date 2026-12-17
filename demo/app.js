@@ -507,7 +507,7 @@ async function appInviteSheet() {
   const max = !lim.error && Number.isFinite(lim.data) ? lim.data : 3;
   const left = Math.max(0, max - rows.length);
   const list = rows.map((r) => `<div class="item"><span class="grow"><span class="t">${esc(r.code)}</span><br><span class="s">${r.used ? 'She joined' : 'Waiting for her'}</span></span>${r.used ? `<span class="pill safe">${ic('check')}Joined</span>` : `<button class="btn sm" data-act="invite-share:${esc(r.code)}">Share</button>`}</div>`).join('');
-  openSheet(`${sheetHead('Invite a sister')}
+  openSheet(`${sheetHead('Invite a sister' + qh('app-invite'))}
     <p class="small muted">sis. is a private test. Each invite is for one woman you trust. You can still create ${left} invite${left === 1 ? '' : 's'}.</p>
     ${list ? `<div class="list">${list}</div>` : ''}
     ${left ? '<button class="btn block" data-act="invite-new">Create an invite</button>' : ''}`);
@@ -1075,7 +1075,7 @@ function dropPin(M, latlng, acts) {
 }
 function hzSheet() {
   const d = S.hzDraft || (S.hzDraft = { kind: null, note: '', pt: null });
-  openSheet(`${sheetHead('Report something')}
+  openSheet(`${sheetHead('Report something' + qh('report'))}
     <p class="small muted">Tell other sisters what to watch out for. Marks fade on their own and show no names.</p>
     <div class="hzkinds">${Object.entries(HZ).map(([k, v]) => `<button class="hzk${d.kind === k ? ' on' : ''}" data-act="hz-kind:${k}"><span class="hzdot" style="background:${v.color}"></span>${v.label}</button>`).join('')}</div>
     <div class="field"><label for="hzNote">A few words (optional)</label><input id="hzNote" maxlength="80" placeholder="e.g. near the bus stop" value="${esc(d.note)}"></div>
@@ -1100,14 +1100,15 @@ function aroundCardHTML() {
     <div id="banners" class="stack">${bannersHTML()}</div>
     <div id="sosOver">${sosOverHTML()}</div>
     <button class="hzloc" data-act="around-locate" aria-label="Show my location">${ic('locate')}</button>
-    <div class="hzbar${ls.get('hzcol') === '1' ? ' col' : ''}">
+    <div class="hzbar${ls.get('hzcol') === '1' ? ' col' : ''}"${ls.get('hzbarY') ? ` style="top:${parseInt(ls.get('hzbarY'), 10) || 0}px;bottom:auto"` : ''}>
       <div class="hzmore">
         <button data-act="hz-new" aria-label="Report a hazard" title="Report">${ic('plus')}<span>Report</span></button>
         <button data-act="date" aria-label="Date check-in" title="Date check-in">${ic('heart')}<span>Date</span></button>
         <button data-act="ride" aria-label="Share my ride" title="Share my ride">${ic('car')}<span>Ride</span></button>
         <button data-act="fakecall" aria-label="Fake call" title="Fake call">${ic('phone')}<span>Fake call</span></button>
+        <button class="hzq" data-help-menu="1" aria-label="Help: how sis. works" title="Help">?</button>
       </div>
-      <button class="hzt" data-act="hz-fold" aria-label="Show or hide buttons"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button class="hzt" data-act="hz-fold" aria-label="Show or hide buttons. Drag to move." title="Tap to fold, drag to move"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     </div>
     <button class="hzwalk" data-act="walk">${ic('nav')}<span>Walk me home</span></button>
   </div></div>`;
@@ -1117,7 +1118,7 @@ function homeScreen() {
     <div id="myCard">${myCardHTML()}</div>
     ${aroundCardHTML()}
     ${LIVE ? `<button class="card row between" style="width:100%;text-align:left" data-act="invite-open"><span class="grow"><b>Invite a sister</b><br><span class="small muted">Share a personal invite link to sis.</span></span>${ic('link')}</button>` : ''}
-    ${notifyPromptHTML()}
+    ${firstSisterCardHTML() || notifyPromptHTML()}
   </section>`;
 }
 
@@ -1479,7 +1480,7 @@ function meScreen() {
 
       ${LIVE ? '<button class="item" data-act="blocked-open"><span class="grow"><span class="t">Blocked people</span><br><span class="s">See who you blocked, or unblock</span></span></button>' : ''}
       ${LIVE && S.admin ? '<button class="item" data-act="mod-open"><span class="grow"><span class="t">Reports (team)</span><br><span class="s">Review reports, warn or pause accounts</span></span></button>' : ''}
-      ${LIVE ? '<button class="item" data-act="tour-replay"><span class="grow"><span class="t">Show tips again</span><br><span class="s">Seven quick tips, about a minute</span></span></button>' : ''}
+      ${LIVE ? '<button class="item" data-act="tour-replay"><span class="grow"><span class="t">How sis. works</span><br><span class="s">The guide, step by step</span></span></button>' : ''}
       ${LIVE ? '<button class="item" data-act="feedback"><span class="grow"><span class="t">Send feedback</span><br><span class="s">A short form, about 3 minutes</span></span></button>' : '<a class="item" href="https://tally.so/r/4a7DrO" target="_blank" rel="noopener"><span class="grow"><span class="t">Tell us what you think</span><br><span class="s">Short and optional, it helps us a lot</span></span></a>'}
       <a class="item" href="mailto:yoursis.app@gmail.com"><span class="grow"><span class="t">Contact us</span><br><span class="s">yoursis.app@gmail.com</span></span></a>
       <div class="item"><span class="grow"><span class="t">Follow sis.</span><br><span class="s">@yoursis.app</span></span><span class="row soc">${SOCIAL.map((x) => `<a href="${x.u}" target="_blank" rel="noopener" aria-label="sis. on ${x.n}">${ic(x.k)}</a>`).join('')}</span></div>
@@ -1632,21 +1633,21 @@ async function loadSisterhood() {
 
 /* ---------------- sheets ---------------- */
 function groupSheet() {
-  openSheet(`${sheetHead('Your circle of trust')}
+  openSheet(`${sheetHead('Your circle of trust' + qh('circle'))}
     <p class="small muted">Check-ins, walks home and SOS go to the people in your active circle.</p>
     <button class="btn block" data-act="group-new">${ic('plus')}Create a circle</button>
     <button class="btn ghost block" data-act="group-join">Join with a code</button>`);
 }
 function newGroupSheet() {
-  openSheet(`${sheetHead('Create a circle')}
+  openSheet(`${sheetHead('Create a circle' + qh('circle'))}
     <div class="field"><label for="gName">Name</label><input id="gName" maxlength="60" value="${esc(S.mode === 'night' ? 'Friday plans' : 'My sisters')}"></div>
-    <div class="field"><span class="lab">How long?</span><div class="pick" id="gHours">
+    <div class="field"><span class="lab">How long?${qh('circle-time')}</span><div class="pick" id="gHours">
       <button data-act="pick-one" data-v="8">This evening (8 hours)</button><button data-act="pick-one" data-v="24">One day</button><button class="on" data-act="pick-one" data-v="">Keep it (my close circle)</button></div></div>
     <p class="small muted">A temporary circle ends by itself, and location sharing stops with it.</p>
     <button class="btn block" data-act="group-create">${ic('users')}Create and invite</button>`);
 }
 function joinSheet(code = '') {
-  openSheet(`${sheetHead('Join a circle')}
+  openSheet(`${sheetHead('Join a circle' + qh('join'))}
     <div class="field"><label for="jCode">Invite code</label><input id="jCode" maxlength="9" autocapitalize="characters" autocomplete="off" placeholder="e.g. 7KQ2MXPA" value="${esc(String(code).replace(/[^A-Za-z0-9]/g, '').slice(0, 8).toUpperCase())}" style="text-transform:uppercase;letter-spacing:.15em;font-weight:700"></div>
     <p class="small muted">Only join circles of people you know and trust. Members see your name and phone, and your location whenever you share it.</p>
     <button class="btn block" data-act="group-join-go">Join</button>`);
@@ -1662,7 +1663,7 @@ async function circleSheet(id) {
   const n = rows.length;
   openSheet(`${sheetHead(esc(g.name))}
     <p class="small muted">${n} ${n === 1 ? 'sister' : 'sisters'}${g.ends_at ? ' · ends ' + new Date(g.ends_at).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : ''}</p>
-    ${g.id === S.gid ? '<p class="small"><span class="pill acc">Active</span> Your shared location and SOS go to this circle.</p>' : `<button class="btn block" data-act="circle-active:${g.id}">Make active</button><p class="small muted">Your shared location and SOS go to your active circle.</p>`}
+    ${g.id === S.gid ? `<p class="small"><span class="pill acc">Active</span> Your shared location and SOS go to this circle.${qh('active')}</p>` : `<button class="btn block" data-act="circle-active:${g.id}">Make active</button><p class="small muted">Your shared location and SOS go to your active circle.${qh('active')}</p>`}
     <div class="list" style="flex-shrink:0">${people}</div>
     <div class="row"><button class="btn ghost" style="flex:1" data-act="circle-invite:${g.id}">${ic('link')}Invite</button><button class="btn ghost" style="flex:1" data-act="circle-leave-one:${g.id}">Leave</button></div>
     ${owner ? `<div class="stack"><h3>You created this circle</h3>
@@ -1676,7 +1677,7 @@ function inviteSheet(g0) {
   S.inviteG = g;
   const inv = S.circleInv && S.circleInv.gid === g.id ? S.circleInv : null;
   const link = inv ? `${location.origin}${location.pathname}?join=${inv.code}` : '';
-  openSheet(`${sheetHead('Invite your sisters')}
+  openSheet(`${sheetHead('Invite your sisters' + qh('circle-invite'))}
     <p>Every invite is a new link for <b>one</b> person. It works once and ends after 7 days${g.ends_at ? ' or when this circle ends' : ''}, so a forwarded link can't let a stranger into <b>${esc(g.name)}</b>.</p>
     ${inv ? `<div class="row between" id="codeRow" hidden><span class="codebox">${esc(inv.code)}</span><span class="small muted">her code</span></div>
     <input id="inviteLink" type="hidden" value="${esc(link)}">
@@ -1700,7 +1701,7 @@ function walkSheet() {
   const hint = eta ? `<p class="small">About ${eta - 5} min to your home, plus 5 min to spare.</p>`
     : getHome() ? '<p class="small muted">Tap the target button on the map first and I will suggest the time.</p>'
     : `<button class="btn ghost sm" data-act="home-set">${ic('home')}Set your home to get a time suggestion</button>`;
-  openSheet(`${sheetHead('Walk me home')}
+  openSheet(`${sheetHead('Walk me home' + qh('walk'))}
     <p class="small muted">Your circle sees your live location until you tap "I'm home". If you don't check in on time, Sis asks if you're OK, then alerts them.</p>
     <div class="field"><label for="wTo">Going to</label><input id="wTo" maxlength="80" value="Home"></div>
     ${hint}
@@ -1716,7 +1717,7 @@ function arrivedSheet() {
 }
 function dateSheet() {
   const t = new Date(Date.now() + 2 * 3600e3); const hh = String(t.getHours()).padStart(2, '0'), mm = String(Math.floor(t.getMinutes() / 5) * 5).padStart(2, '0');
-  openSheet(`${sheetHead('Date check-in')}
+  openSheet(`${sheetHead('Date check-in' + qh('date'))}
     <p class="small muted">Only your circle sees this. If you don't tap "I'm OK" by the time you set, they get an alert.</p>
     <div class="field"><label for="dWho">Who are you meeting?</label><input id="dWho" maxlength="40" placeholder="First name"></div>
     <div class="field"><label for="dWhere">Where?</label><input id="dWhere" maxlength="60" placeholder="Place"></div>
@@ -1725,7 +1726,7 @@ function dateSheet() {
     <button class="btn block" data-act="date-go">${ic('heart')}Start check-in</button>`);
 }
 function rideSheet() {
-  openSheet(`${sheetHead('Share my ride')}
+  openSheet(`${sheetHead('Share my ride' + qh('ride'))}
     <div class="field"><span class="lab">Got a Bolt ride? Paste the message here (optional)</span><textarea id="rBolt" rows="3" placeholder="Paste Bolt's &quot;follow my ride&quot; message" style="width:100%;padding:11px;border-radius:11px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit"></textarea><p class="small muted" id="rBoltMsg">In Bolt, tap Share ride status and copy the message. sis. reads the car, the time, the place and the link.</p></div>
     <div class="field"><label for="rPlate">Car plate (optional)</label><input id="rPlate" maxlength="12" placeholder="512 BKT" style="text-transform:uppercase"></div>
     <div class="field"><label for="rFrom">From, a name for your circle (optional)</label><input id="rFrom" maxlength="60" placeholder="Kuu Bar"></div>
@@ -2051,8 +2052,8 @@ function tourWelcome() {
   const row = (t) => `<li>${ic('check')}<span>${t}</span></li>`;
   tourBox().innerHTML = `<div class="tour-dim on"></div><div class="tour-card" role="dialog" aria-label="Welcome tour" style="bottom:16px">
     <span class="tour-n">New in sis.</span><h2>Hey sis, let us show you around</h2>
-    <p>Seven quick tips, about a minute. You can see them again any time in Me.</p>
-    <ul class="tour-list">${['Your circle: Beta testers', 'Alerts, so your sisters reach you', 'Sharing your location', 'Starting a chat', 'Tester chat', 'SOS and Walk me home', 'The feedback form'].map(row).join('')}</ul>
+    <p>Four short parts, about two minutes. You can open it again any time with the <b>?</b> button.</p>
+    <ul class="tour-list">${GUIDE.map(([t]) => t).map(row).join('')}</ul>
     <div class="row"><button class="btn ghost" style="flex:1" data-act="tour-skip">Later</button><button class="btn" style="flex:2" data-act="tour-go">Show me</button></div></div>`;
 }
 function tourFind(st) {
@@ -2098,8 +2099,204 @@ function tourPaint(i, el) {
     ${st.done ? '<button class="btn block" data-act="tour-skip">Done</button>' : `<div class="row between"><button class="btn ghost sm" data-act="tour-skip">Skip tour</button><button class="btn sm" data-act="${st.btn ? st.btn[1] : 'tour-next'}">${st.btn ? st.btn[0] : 'Next'}</button></div>`}
     ${st.alt ? `<button class="link" style="align-self:center" data-act="tour-next">${st.alt}</button>` : ''}</div>`;
 }
-function tourEnd() { S.tour = null; ls.set('tour1', '1'); const b = $('#tour'); if (b) b.remove(); window.scrollTo(0, 0); }
-function maybeTour() { if (LIVE && S.user && !ls.get('tour1') && !$('#tour')) tourWelcome(); }
+function tourEnd() { S.tour = null; ls.set('tour1', '1'); const b = $('#tour'); if (b) b.remove(); window.scrollTo(0, 0); setTimeout(maybeAskSister, 400); }
+function maybeTour() { if (LIVE && S.user && !ls.get('tour1') && !$('#tour')) tourWelcome(); else maybeAskSister(); }
+/* ---------------- "?" help: a short explanation next to each feature ---------------- */
+const HELP = {
+  circle: ['What is a circle?', ['A circle is your small group of people you trust: sisters, friends, family.', 'Only your circle sees your walk home, your check-ins and your SOS. Nobody else in sis. does.', 'Create a circle and send the link to at least one person. You can have more than one circle, for example one for close friends and one for a night out.']],
+  active: ['Active circle', ['If you are in more than one circle, one of them is <b>Active</b>.', 'Your shared location, Walk me home, check-ins and SOS go to the active circle. Open another circle and tap <b>Make active</b> to switch.']],
+  'circle-time': ['How long does a circle last?', ['<b>Keep it</b> is for your close people. It stays until you delete it.', '<b>This evening</b> or <b>One day</b> is for a night out with people you met that day. The circle ends by itself and location sharing stops with it.']],
+  join: ['Joining a circle', ['A friend who created a circle sends you a personal link, or an 8-letter code. It works once, just for you.', 'When you join, the people in that circle see your name and phone, and your location whenever you share it. Join only circles of people you know.']],
+  'circle-invite': ['Inviting to your circle', ['Each invite is a new link for one person. It works once and ends after 7 days, so a forwarded link can’t let a stranger in.', 'Inviting more people? Tap <b>Invite another sister</b> for each one. If she is not in sis. yet, send her an invite to sis. too: Me, Invite a sister.']],
+  'app-invite': ['Invite a sister to sis.', ['sis. is a private test, so new people need an invite. Each invite is for one woman you trust.', 'This only lets her into sis. To see each other’s walks and SOS, also add her to your circle: Me, My circles, Open, Invite.']],
+  sharing: ['Location sharing', ['Your location goes only to your <b>active circle</b>, and only while sharing is on.', 'Walk me home and rides share it until you tap <b>I’m home</b>. SOS always shares it. When you tap I’m home, your location is deleted.']],
+  alerts: ['Alerts', ['Alerts tell you when a sister sends SOS, is late from a walk, arrives home or writes to you.', '<b>On iPhone</b> alerts work only from the Home Screen: in Safari tap Share, then Add to Home Screen, and open sis. from there.']],
+  'home-place': ['Your home', ['Save where you live so Walk me home can suggest how long the walk takes, and say “home” by itself when you arrive.', 'It is kept only on this phone and never sent to anyone.']],
+  fakecall: ['Fake call', ['Tap it and your phone rings in about 5 seconds, like a real call.', 'Use it when you want a polite reason to leave or step away. Answer it and pretend to talk.', 'On iPhone, turn the sound up: the ring plays even in silent mode.']],
+  walk: ['Walk me home', ['Write where you’re going and pick how long it takes, or type your own minutes. Tap <b>Start walking</b>: your circle sees “On my way”, your timer and your live location on the map.', 'When you arrive, tap <b>I’m home</b>. Sharing stops, your location is deleted and your circle gets “you’re home”. If you saved your home in Me, sis. notices after 5 minutes there and does it for you after 30 seconds, unless you tap <b>Not yet</b>.', 'Time’s up? sis. reminds you and asks if you’re OK. Tap <b>I’m OK</b> or <b>+5 min</b>. No answer within a minute, and your circle gets an alert with your last location.']],
+  date: ['Date check-in', ['Write who you meet and where, and when sis. should check on you. Your circle sees it, never your date.', 'At that time sis. sends you a reminder: tap <b>I’m OK</b>. If you don’t, your circle gets an alert. You can also share your live location for the date.']],
+  ride: ['Share my ride', ['Your circle sees that you are in a taxi, the car plate and when you should arrive. A timer runs for the ride time.', 'Riding with <b>Bolt</b>? Bring the ride over: in Bolt tap Share ride status, copy the message and paste it here. sis. fills in the car, the time and the place. Uber is coming soon.', 'If you pick the destination on the map, sis. notices a few minutes after you arrive and tells your circle by itself. Or tap <b>I arrived</b>.']],
+  report: ['Reporting on the map', ['Saw something other women should know about, like a dark street or someone following people? Mark it on the map.', 'Marks show no names and fade after a few hours. In an emergency call 112.']],
+  sos: ['SOS', ['Hold the <b>SOS</b> button at the bottom for 2 seconds.', 'Your active circle gets an alert and sees where you are, live. Then you can call 112 or start a fake call.', 'Tap <b>I’m safe now</b> when it is over.']],
+  places: ['Places', ['Bars, cafés and streets rated by women on how safe they felt there.', 'Tap a place to read notes, or <b>Add</b> to rate one. Use the tags to find, for example, places with security at the door.']],
+  chats: ['Chats', ['Private messages with one sister, plus the chats of events you joined.', 'Tap <b>New chat</b> to write to someone. Swipe a chat left to pin, archive or delete it.']],
+  topics: ['Topics', ['Open conversations for everyone in sis.: questions, tips, recommendations.', 'Tap <b>+</b> to start a topic. Tap the star to keep a topic at the top.']],
+  events: ['Events', ['Walks, coffees and trips that sisters organise.', 'Tap <b>I’m in</b> to join. Everyone going gets a shared event chat.']]
+};
+const qh = (k, cls) => HELP[k] ? `<span class="qh${cls ? ' ' + cls : ''}" role="button" tabindex="0" data-help="${k}" aria-label="What is this? ${esc(HELP[k][0])}">?</span>` : '';
+// the "?" at the top opens one guide, in the order a new sister needs it: get set up, make a circle,
+// stay safe, then the community. Each step opens the right tab and points at its button.
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const ANDROID = /Android/.test(navigator.userAgent);
+const STANDALONE = () => !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+const installText = () => IOS ? 'In Safari tap <b>Share</b>, then <b>Add to Home Screen</b>. Then open sis. from the new icon: alerts on iPhone only work from there.'
+  : ANDROID ? 'In Chrome tap the three dots, then <b>Install app</b> or <b>Add to Home screen</b>. Then open sis. from the new icon.'
+  : '<b>iPhone</b>: in Safari tap Share, then Add to Home Screen. <b>Android</b>: in Chrome tap the three dots, then Install app. Then open sis. from the icon.';
+// what is already done on this phone, so the guide can tick it off
+function guideDone(st) {
+  if (st.done === 'install') return STANDALONE();
+  if (st.done === 'alerts') return 'Notification' in window && Notification.permission === 'granted';
+  if (st.done === 'location') return S.geoOk === true;
+  if (st.done === 'circle') return !!S.user && !(S.groups || []).every((g) => /beta testers/i.test(g.name || ''));
+  return false;
+}
+function checkGeo() { try { navigator.permissions.query({ name: 'geolocation' }).then((r) => { S.geoOk = r.state === 'granted'; }).catch(() => {}); } catch (e) { /* not supported */ } }
+const GUIDE = [
+  ['Get set up', 'Three small things, about a minute', 'shieldok', [
+    { t: 'Add sis. to your Home Screen', p: installText, tab: 'home', done: 'install', okText: 'You opened sis. from your Home Screen. All set.' },
+    { t: 'Turn on alerts', p: 'So you never miss a sister who needs you.', tab: 'me', sel: '[data-act="notify"]', btn: ['Turn on alerts', 'notify'], done: 'alerts' },
+    { t: 'Allow your location', p: 'When sis. asks, tap <b>Allow</b>. Only your circle sees it, and only when you choose to share.', tab: 'home', sel: '[data-act="around-locate"]', btn: ['Allow location', 'locate'], done: 'location' }]],
+  ['Your circle', 'The people who look out for you', 'users', [
+    { t: 'Create your circle', p: 'Add the few people you’d call at 2 am. They see your walk home and get your SOS.', tab: 'me', sel: '[data-act^="circle-open:"] || [data-act="group-new"]', btn: ['Create my circle', 'circle'], done: 'circle' },
+    { t: 'You choose when', p: 'sis. shares your location only on a walk home, a ride or an SOS, or when you switch it on. Tap <b>I’m home</b> and it’s gone.', tab: 'me', sel: '[data-act="share"]' }]],
+  ['Stay safe', 'Your tools for the way home', 'nav', [
+    { t: 'Walk me home', p: 'Pick how long the walk takes and go. Your circle sees you on the map until you tap <b>I’m home</b>. If time runs out and you don’t answer, they get an alert.', tab: 'home', sel: '.hzwalk', tryit: 'walk' },
+    { t: 'SOS', p: 'Hold it for 2 seconds. Your circle gets an alert and sees where you are.', tab: 'home', sel: '#sos .sos-core' },
+    { t: 'Date check-in', p: 'Going on a date? Pick a time to check in. sis. reminds you then, and if you don’t tap <b>I’m OK</b>, your circle gets an alert.', tab: 'home', sel: '[data-act="date"]', tryit: 'date' },
+    { t: 'Share my ride', p: 'Paste your Bolt ride (Uber soon). Your circle sees the car and when you get there.', tab: 'home', sel: '[data-act="ride"]', tryit: 'ride' },
+    { t: 'Fake call', p: 'Need a way out? Your phone rings in 5 seconds.', tab: 'home', sel: '[data-act="fakecall"]', tryit: 'fakecall' },
+    { t: 'Report', p: 'Saw something off? Mark it for other women. No names, and it fades in a few hours.', tab: 'home', sel: '[data-act="hz-new"]' }]],
+  ['Community', 'Meet the sisters', 'heart', [
+    { t: 'Places', p: 'See where other women felt safe, and add your own places.', tab: 'places', sel: '[data-act="add-place"]' },
+    { t: 'Chats', p: 'Write to a sister privately. Something broken? Tell us in the Tester chat at the top.', tab: 'sisterhood', seg: 'chats', sel: '[data-act="seg:chats"]' },
+    { t: 'Events and topics', p: 'Join a walk or a coffee, or ask anything. Everyone here is kind.', tab: 'sisterhood', seg: 'events', sel: '[data-act="seg:events"]' }]]
+];
+const guideSteps = () => GUIDE.flatMap(([, , , st]) => st).filter((x) => LIVE || !x.live);
+function helpMenu() {
+  helpHide(); closeSheet(); checkGeo();
+  const steps = guideSteps(), at = parseInt(ls.get('guideAt') || '', 10), next = steps[at];
+  const box = document.createElement('div'); box.id = 'helpPop';
+  box.innerHTML = `<div class="tour-dim on" data-help-close="1"></div><div class="tour-card help-card" role="dialog" aria-label="Help" style="bottom:16px">
+    <h2>How sis. works</h2>
+    ${next && at > 0 ? `<button class="btn block" data-help-go="${at}">Continue: ${next.t}</button>` : ''}
+    <div class="helplist">${GUIDE.map(([title, sub, icon, st]) => { const ck = st.filter((x) => x.done), ok = ck.filter(guideDone).length, all = ck.length && ok === ck.length;
+      return `<button class="item${all ? ' done' : ''}" data-help-go="${steps.indexOf(st[0])}"><span class="helpic">${all ? ic('check') : ic(icon)}</span><span class="grow"><span class="t">${title}</span><br><span class="s">${ck.length ? (all ? 'All done' : `${ok} of ${ck.length} done`) : sub}</span></span><span class="muted" aria-hidden="true">›</span></button>`; }).join('')}</div>
+    <button class="btn ghost block" data-help-close="1">Close</button></div>`;
+  document.body.appendChild(box);
+}
+function helpGuide(i) {
+  const steps = guideSteps(), st = steps[i]; if (!st) return helpDone();
+  helpHide(); closeSheet(); S.guide = i; ls.set('guideAt', String(i)); checkGeo();
+  if (st.seg) S.seg = st.seg;
+  if (S.tab !== st.tab) go(st.tab); else render();
+  // the screen can still shift (data arrives, the map loads): look again and move the tip with it
+  [60, 400, 1000].forEach((ms) => setTimeout(() => { if (S.guide === i) helpPaint(i); }, ms));
+}
+function helpPaint(i) {
+  const steps = guideSteps(), st = steps[i];
+  const sec = GUIDE.find((g) => g[3].includes(st)), inSec = sec[3].filter((x) => steps.includes(x)), k = inSec.indexOf(st);
+  if (/date|ride|fakecall/.test(st.sel || '')) { const bar = document.querySelector('.hzbar.col'); if (bar) bar.classList.remove('col'); }
+  const raw = st.sel ? st.sel.split(' || ').map((q) => document.querySelector(q)).find(Boolean) : null, el = raw ? (raw.closest('.item') || raw) : null;
+  // bring the button into view by scrolling the app's own list, never the page (that moves the whole app on iPhone)
+  const sc = el && el.closest('#main');
+  if (sc) { const a = el.getBoundingClientRect(), b = sc.getBoundingClientRect(); if (a.top < b.top || a.bottom > b.bottom - 90) sc.scrollTop += a.top - b.top - (b.height - a.height) / 2; }
+  const r = el ? el.getBoundingClientRect() : null, H = window.innerHeight;
+  let pos = 'bottom:16px', ring = '';
+  if (r && r.height) {
+    const round = parseFloat(getComputedStyle(el).borderTopLeftRadius) >= r.height / 2 - 1;
+    ring = `<div class="tour-ring" style="left:${Math.round(r.left - 5)}px;top:${Math.round(r.top - 5)}px;width:${Math.round(r.width + 10)}px;height:${Math.round(r.height + 10)}px${round ? ';border-radius:50%' : ''}"></div>`;
+    pos = r.top + r.height / 2 < H / 2 ? `top:${Math.round(r.top + r.height + 18)}px;max-height:${Math.round(H - r.top - r.height - 34)}px` : `bottom:${Math.round(H - r.top + 18)}px;max-height:${Math.round(r.top - 34)}px`;
+  }
+  const ok = st.done && guideDone(st);
+  const key = i + '|' + ring + '|' + pos + '|' + ok, old = $('#helpPop');
+  if (old && old.dataset.k === key) return;
+  helpHide();
+  const box = document.createElement('div'); box.id = 'helpPop'; box.dataset.k = key;
+  box.innerHTML = `<div class="tour-dim${ring ? '' : ' on'}"></div>${ring}<div class="tour-card help-card" role="dialog" aria-label="${esc(st.t)}" style="${pos}">
+    <span class="tour-n">${sec[0]} · ${k + 1} of ${inSec.length}</span><h2>${st.t}${ok ? ` <span class="pill acc">${ic('check')}Done</span>` : ''}</h2><p>${ok && st.okText ? st.okText : typeof st.p === 'function' ? st.p() : st.p}</p>
+    ${st.btn && !ok ? `<button class="btn block" data-help-do="${st.btn[1]}">${st.btn[0]}</button>` : ''}
+    ${st.tryit ? `<button class="btn ghost block" data-help-do="try:${st.tryit}">Try it</button>` : ''}
+    <div class="row between"><button class="btn ghost sm" data-help-menu="1">All</button><span class="row">${i ? `<button class="btn ghost sm" data-help-go="${i - 1}">Back</button>` : ''}<button class="btn sm" data-help-go="${i + 1}">${i + 1 < steps.length ? 'Next' : 'Done'}</button></span></div></div></div>`;
+  document.body.appendChild(box);
+}
+function helpDone() { const was = S.guide != null; if (was && S.guide + 1 >= guideSteps().length) { ls.set('guideAt', ''); toast('You’re all set, sis 💜', 'heart'); } S.guide = null; helpHide(); if (was) { ls.set('tour1', '1'); setTimeout(maybeAskSister, 400); } }
+function helpShow(k) {
+  const h = HELP[k]; if (!h) return;
+  helpHide();
+  const box = document.createElement('div'); box.id = 'helpPop';
+  box.innerHTML = `<div class="tour-dim on" data-help-close="1"></div><div class="tour-card help-card" role="dialog" aria-label="${esc(h[0])}" style="bottom:16px">
+    <h2>${h[0]}</h2>${h[1].map((x) => `<p>${x}</p>`).join('')}
+    <button class="btn block" data-help-close="1">Got it</button></div>`;
+  document.body.appendChild(box);
+}
+function helpHide() { const b = $('#helpPop'); if (b) b.remove(); }
+async function helpDo(what) {
+  if (what === 'circle') { helpDone(); return newGroupSheet(); }
+  if (what.startsWith('try:')) {
+    // try a tool for real: the sheet opens, nothing starts until you confirm there
+    const k = what.slice(4); helpDone();
+    return k === 'walk' ? walkSheet() : k === 'date' ? dateSheet() : k === 'ride' ? rideSheet() : k === 'fakecall' ? fakeCall() : null;
+  }
+  if (what === 'locate') { const p = await locateOnce(); S.geoOk = !!p; if (!p) return locBlockedSheet(); toast('Location is on', 'locate'); if (S.guide != null) helpGuide(S.guide + 1); return; }
+  if (what !== 'notify') return;
+  if ('Notification' in window && Notification.permission === 'default') { const r = await Notification.requestPermission(); if (r === 'granted') await pushEnable(); toast(r === 'granted' ? 'Alerts are on' : 'Alerts stay off', 'bell'); }
+  else if ('Notification' in window && Notification.permission === 'granted') toast('Alerts are already on', 'bell');
+  else toast('Alerts need sis. on your Home Screen (iPhone) or allowed in browser settings', 'bell');
+  if (S.guide != null) helpGuide(S.guide + 1);
+}
+/* the map buttons: drag the fold handle up or down to move them; a tap still folds them */
+let hzDrag = null, hzSwallow = false;
+document.addEventListener('pointerdown', (e) => {
+  const h = e.target.closest('.hzbar .hzt'); if (!h) return;
+  const bar = h.closest('.hzbar'), map = bar.closest('.hzmap'); if (!map) return;
+  hzDrag = { bar, map, y0: e.clientY, top0: bar.offsetTop, moved: false, y: bar.offsetTop };
+});
+document.addEventListener('pointermove', (e) => {
+  if (!hzDrag) return;
+  const dy = e.clientY - hzDrag.y0;
+  if (!hzDrag.moved && Math.abs(dy) < 8) return;
+  hzDrag.moved = true; e.preventDefault();
+  const max = hzDrag.map.clientHeight - hzDrag.bar.offsetHeight - 90;
+  hzDrag.y = Math.max(8, Math.min(max, hzDrag.top0 + dy));
+  hzDrag.bar.style.top = hzDrag.y + 'px'; hzDrag.bar.style.bottom = 'auto';
+}, { passive: false });
+const hzDragEnd = () => {
+  if (!hzDrag) return;
+  if (hzDrag.moved) { hzSwallow = true; ls.set('hzbarY', String(Math.round(hzDrag.y))); setTimeout(() => { hzSwallow = false; }, 400); }
+  hzDrag = null;
+};
+document.addEventListener('pointerup', hzDragEnd);
+document.addEventListener('pointercancel', hzDragEnd);
+document.addEventListener('click', (e) => {
+  if (hzSwallow && e.target.closest('.hzt')) { e.preventDefault(); e.stopPropagation(); hzSwallow = false; return; }
+  const c = e.target.closest('[data-help-close]'), q = e.target.closest('[data-help]'), m = e.target.closest('[data-help-menu]'), g = e.target.closest('[data-help-go]'), d = e.target.closest('[data-help-do]');
+  if (!c && !q && !m && !g && !d) {
+    // a tap on the app while the guide shows ends the guide, and the tap still works
+    if (S.guide != null && !e.target.closest('#helpPop')) helpDone();
+    return;
+  }
+  // the "?" often sits inside a row that has its own action: only the tip opens
+  e.preventDefault(); e.stopPropagation();
+  if (c) helpDone(); else if (m) { S.guide = null; helpMenu(); } else if (g) helpGuide(+g.dataset.helpGo); else if (d) helpDo(d.dataset.helpDo); else helpShow(q.dataset.help);
+}, true);
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && $('#helpPop')) { e.stopPropagation(); helpHide(); return; }
+  const q = e.target.closest && e.target.closest('.qh[data-help]');
+  if (q && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); helpShow(q.dataset.help); }
+}, true);
+
+/* ---------------- first circle: sis. only helps once someone you trust is in your circle ---------------- */
+// "Beta testers" is the shared test circle everyone joins by itself, so it does not count as your own
+const needsSister = () => LIVE && !!S.user && (S.groups || []).every((g) => /beta testers/i.test(g.name || ''));
+const sisterLater = () => Number(ls.get('sisterLater') || 0) > Date.now();
+function firstSisterCardHTML() {
+  if (!needsSister() || sisterLater()) return '';
+  return `<button class="note info notifyprompt" data-act="sister-open" style="text-align:left">${ic('users')}<span><b>Create your circle</b><small>Add people you trust: they see your walk home and get your SOS</small></span><em>Create</em></button>`;
+}
+function sisterSheet() {
+  const tester = (S.groups || []).some((g) => /beta testers/i.test(g.name || ''));
+  openSheet(`${sheetHead('Create your circle' + qh('circle'))}
+    <p>Your circle is the few people you trust. They see your walk home, get your check-ins and your SOS. sis. works once at least one of them is in.</p>
+    ${tester ? '<p class="small muted">Beta testers is a shared circle for the test. Make your own for the people you would really call.</p>' : ''}
+    <ol class="steps"><li>Create a circle, for example “My sisters”.</li><li>Send an invite link to each person you trust.</li><li>They join, and you see each other.</li></ol>
+    <button class="btn block" data-act="group-new">${ic('plus')}Create my circle</button>
+    <button class="btn ghost block" data-act="group-join">A friend sent me a code</button>
+    <button class="link" style="align-self:center" data-act="sister-later">Later</button>`);
+}
+function maybeAskSister() {
+  if (!needsSister() || ls.get('sisterAsk1') || $('#tour') || $('#sheet').classList.contains('on')) return;
+  ls.set('sisterAsk1', '1'); sisterSheet();
+}
 /* ---------------- tester feedback (live app only) ---------------- */
 function feedbackSheet() {
   const pk = (id, opts, act = 'pick-one') => `<div class="pick" id="${id}" style="flex-wrap:wrap">${opts.map(([v, t]) => `<button data-act="${act}" data-v="${v}">${t}</button>`).join('')}</div>`;
@@ -2359,6 +2556,8 @@ document.addEventListener('click', async (e) => {
       case 'close': return sheetBackOrClose();
       case 'pick-one': el.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === el)); S.rideTouched = true; { const f = el.closest('.field'); f && f.querySelectorAll('#rMinOther,.pick-other').forEach((o) => { o.value = ''; }); } return;
       case 'group-new': return newGroupSheet();
+      case 'sister-open': return sisterSheet();
+      case 'sister-later': ls.set('sisterLater', String(Date.now() + 3 * 864e5)); closeSheet(); if (S.tab === 'home') render(); return toast('OK. You find circles in Me, My circles.', 'users');
       case 'group-join': return joinSheet();
       case 'group-create': { const n = $('#gName').value.trim(); if (!n) return toast('Give the circle a name', 'alert'); const h = picked('#gHours'); return createGroup(n, h ? +h : null); }
       case 'group-join-go': { const c = $('#jCode').value.replace(/[^A-Za-z0-9]/g, ''); if (c.length < 6) return toast('The code has 8 characters', 'alert'); return joinGroup(c); }
@@ -2711,7 +2910,7 @@ document.addEventListener('click', async (e) => {
         await sb.rpc('join_event', { p_event: data.id, p_name: S.name }); closeSheet(); await loadSisterhood(); toast('Plan created', 'users'); return;
       }
       case 'feedback': return feedbackSheet();
-      case 'tour-go': return tourShow(0);
+      case 'tour-go': { const b = $('#tour'); if (b) b.remove(); return helpGuide(0); }
       case 'tour-next': return tourShow((S.tour ?? -1) + 1);
       case 'tour-skip': return tourEnd();
       case 'tour-replay': return tourWelcome();
